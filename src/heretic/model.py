@@ -9,7 +9,7 @@ from typing import Any, TypeAlias, cast
 import torch
 from peft import LoraConfig, PeftModel, get_peft_model
 from torch import FloatTensor, LongTensor, Tensor
-from torch.nn import Module, ModuleList
+from torch.nn import Linear, Module, ModuleList
 from torch.utils.hooks import RemovableHandle
 from transformers import (
     AutoModelForCausalLM,
@@ -133,6 +133,30 @@ def _select_final_token_activations(
 # Some chat templates (e.g. gpt-oss) insert the current date into the prompt,
 # which makes the residuals, and therefore the modified model, depend on the day
 # Heretic is run. Rendering templates with a fixed date keeps results reproducible.
+def unwrap_peft_target(module: Module) -> Module:
+    """
+    Return the module PEFT can actually wrap.
+
+    PEFT only accepts leaf types such as `nn.Linear`, but a few architectures wrap
+    the projection that writes into the residual stream in a small module. Inkling
+    is one: `self_attn.o_proj` is an `Inkling2LoopGatedOutputProjection` that
+    multiplies the attention output by a sigmoid gate before projecting it, so the
+    wrapper has a two-argument forward and PEFT rejects it outright.
+
+    The residual write happens at the inner projection, which is both the module
+    PEFT can wrap and the correct ablation target. The gate is multiplicative, not
+    a projection into the residual stream, so it is deliberately left untouched.
+
+    Anything without a recognised inner projection is returned unchanged, so
+    architectures that are already fine keep their existing behaviour.
+    """
+    if isinstance(module, Module) and not isinstance(module, Linear):
+        inner = getattr(module, "linear", None)
+        if isinstance(inner, Linear):
+            return inner
+    return module
+
+
 def strftime_fixed_date(format: str) -> str:
     return datetime(2026, 1, 1, tzinfo=UTC).strftime(format)
 
@@ -526,6 +550,9 @@ class Model:
         def try_add(component: str, module: Any):
             # Only add if it's a proper nn.Module (PEFT can wrap these with LoRA)
             if isinstance(module, Module):
+                # Wrapped projections (e.g. Inkling's gated output projection) are
+                # not wrappable themselves; their inner projection is.
+                module = unwrap_peft_target(module)
                 if component not in modules:
                     modules[component] = []
                 modules[component].append(module)
