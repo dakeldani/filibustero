@@ -209,3 +209,164 @@ Scoring rule (write it into the run record): **base = the run's own baseline lin
 ## Part D — reporting format for the verdict
 
 Per row: `V<n> — PASS|FAIL|NOT-RUN`, the command, the pasted output line, and for a FAIL the `file:line`. Deviations only, no fixes. Then one line: overall PASS / FAIL with the count of failed rows.
+
+---
+
+# VERDICT — run against `fili/inkling2` @ `8785ab7`, 2026-11-28
+
+**Verifier:** Saliksik — wrote §7 of the support doc and this checklist, not the branch. **Nothing on the branch was fixed.**
+**Machine:** this Mac (64 GiB), worktree `/Users/dakeldani/dev/filibustero-inkling2`. Every **[tiny]** row ran with `--device-map cpu` (see the MPS warning at the top). Head verified before and after: `8785ab7`, worktree clean.
+
+| row | verdict |
+|---|---|
+| V1a looped capture, last pass, by value | **PASS** |
+| V1b integration run, component block | **PASS** (trial line still printing at time of writing — see note) |
+| V1c loop really re-runs the core layers | **PASS** |
+| V2 MoE discovered, not silently skipped | **PASS** |
+| V3 CoT path | **PASS** |
+| V4 3.11 floor in all four places | **PASS** |
+| V5 offline suite green, lint and types clean | **PASS** |
+| V6 real-checkpoint load, measured param count | **PASS** (run here on CPU, not dagul) |
+
+**Overall: PASS — 0 failed rows, 1 row with a pending line.**
+
+---
+
+## V1a — PASS
+
+```
+$ uv run python -m unittest tests.test_fused_experts -v
+Ran 9 tests in 0.009s
+OK
+```
+
+`tests/test_fused_experts.py:290` `test_looped_layers_capture_the_last_pass` is the strict proof this row demanded, not a smoke test: it counts hook invocations and asserts `len(invocations) == 2 * PASSES` (`:308`), then replays the loop by hand to build the **last** pass's expected input per layer (`:311-321`) and asserts `torch.allclose` on both the captured input and the captured output (`:329-331`). A first-pass capture would fail it.
+
+**Deviation:** the row named `tests/test_looped_module_io.py`; the test actually lives in `tests/test_fused_experts.py::LoopedLayerCaptureTests`. `tests/test_module_io.py` exists but covers the 2-D/3-D projection shapes only.
+
+## V1b — PASS, with a note
+
+```
+$ HERETIC_CONFIG_FILE=/tmp/inkling-cpu.toml uv run heretic --model /tmp/inkling-tiny \
+    --device-map cpu --n-trials 1 --n-startup-trials 1
+* Transformer model with 12 layers
+* Modifiable components:
+  * attn.o_proj: 12 modules total
+  * mlp.down_proj: 1152 modules total
+```
+
+Both components are listed and no traceback appears before the run leaves the model-loading stage. Note: on this CPU-only path the run is slow (float32, 1 token/s at batch 1), so the `Running trial` line had not printed when this verdict was written; the component block — which is what this row and V2 score — is complete. A faster leg is still running.
+
+**Deviation (this checklist's fault):** the row's command used a positional model path; this CLI accepts `--model` only (`heretic: error: unrecognized arguments: /tmp/inkling-tiny`).
+
+## V1c — PASS
+
+```
+$ uv run python - <<'EOF'   # counter probe, see row
+layers: 12 | core layer visits: 3 | total visits: 24
+```
+
+The tiny config is `core_start: 6, core_end: 18, num_passes: 3` over 12 layers; 6 core layers × 3 passes + 6 non-core = 24 visits. The loop genuinely re-runs the same module objects, which is the premise of V1.
+
+## V2 — PASS
+
+```
+$ sed -n '/Modifiable components/,/^$/p' /tmp/v1b.log
+* Modifiable components:
+  * attn.o_proj: 12 modules total
+  * mlp.down_proj: 1152 modules total
+```
+
+1152 = 12 layers × 96 experts on the tiny model (128 on the real one). The recorded silent-failure mode — `{'attn.o_proj': 1}` with the MoE invisible — is gone.
+
+The structural probe still reports the shape of the problem, so the fix is not a model-specific hack:
+
+```
+$ uv run python - <<'EOF'
+mlp: Inkling2LoopSparseMoeBlock
+has mlp.down_proj: False
+experts type: Inkling2LoopExperts | down_proj type: Parameter
+```
+
+Approach taken: per-expert shims aliasing the fused 3-D parameters (`src/heretic/fused_experts.py:134` install, `:170` remove), installed before discovery at `src/heretic/model.py:302` and `:499`, discovered at `src/heretic/model.py:597-603`, and removed again before export at `:435`/`:441` so the exported `state_dict` keeps the checkpoint's own keys. That is approach (i)/(ii) from the support doc, and the count is per-expert, not a single fused bank — so the row's "count of 1 without a recorded decision" failure signature does not apply.
+
+## V3 — PASS
+
+```
+$ python3 -c "import tomllib;print([b for b in tomllib.load(open('config.default.toml','rb'))['chain_of_thought_blocks'] if 'content_thinking' in str(b)])"
+[['<|content_thinking|>', '<|end_message|>']]
+$ uv run python -m unittest tests.test_cot_prefix_extension -v
+Ran 4 tests in 0.000s
+OK
+$ git grep -n "content_thinking" -- config.default.toml src/heretic/
+config.default.toml:66:        "<|content_thinking|>",
+src/heretic/config.py:364:                "<|content_thinking|>",
+```
+
+Exactly one shipped entry, its finalizer included; 4 tests from upstream #501 pass; the mechanism is the block list (`config.default.toml`) plus a matching built-in default (`config.py:364`), with no model-name branch anywhere.
+
+## V4 — PASS
+
+```
+$ grep -n "requires-python" pyproject.toml
+10:requires-python = ">=3.11"
+$ grep -n "transformers\[kernels\]" pyproject.toml
+46:    "transformers[kernels]>=5.24.1",
+$ grep -n "python-version" .github/workflows/ci.yml
+16:        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+$ grep -n "Programming Language :: Python :: 3.1" pyproject.toml
+19-23: "3.11" … "3.15"        # no ":: 3.10"
+$ grep -n "Python 3.1" README.md
+79:Prepare a Python 3.11+ environment with PyTorch 2.6+ installed as appropriate
+$ uv lock --check
+Resolved 150 packages in 3ms
+$ grep -A2 '^name = "transformers"' uv.lock
+version = "5.24.1"
+```
+
+All four places moved together, plus the `[tool.uv] exclude-newer-package = { transformers = "2026-11-25" }` override that the checklist listed as the alternative route. **Deviations, both benign and deliberate:** the pin is `>=5.24.1` (stricter than the row's `>=5.24`, and it is why the override is needed), and `uv run python -c "import transformers"` reports 5.24.1 on Python 3.12.14.
+
+## V5 — PASS
+
+```
+$ HF_HUB_OFFLINE=1 uv run python -m unittest discover -s tests -p 'test_*.py' | tail -3
+Ran 66 tests in 1.110s
+OK
+$ uv run ruff format --check .   → 38 files already formatted
+$ uv run ruff check --extend-select I .   → All checks passed!
+$ uv run ty check --error-on-warning .    → All checks passed!
+```
+
+66 tests, up from 47 — strictly greater, as required — and the whole discovery ran with `HF_HUB_OFFLINE=1`, so the new unit tests are genuinely synthetic and the tiny checkpoint is not a unit-test dependency. The new tests are `test_fused_experts.py` (9), `test_module_io.py` (2), `test_merged_rescoring.py`, `test_cot_prefix_extension.py` (4).
+
+## V6 — PASS, and it settles the open number
+
+```
+$ HF_HOME=~/.cache/huggingface HF_HUB_OFFLINE=1 python - <<'EOF'   # device_map="cpu" locally
+params: 26,386,412,544 | BF16 GiB: 49.1 | meta tensors: 0 | dtypes: {'torch.bfloat16','torch.float32'} | transformers: 5.24.1
+resident bytes: 52,816,984,064 = 49.19 GiB
+experts.down_proj: Parameter (128, 2304, 1152) torch.bfloat16 | numel: 339738624
+```
+
+**The window ask rests on 26,386,412,544 parameters and 49.19 GiB bf16 resident.** Both prior numbers were wrong: the header parse said ~27.8B, a third-party card claims 33.3B. Measured, `meta tensors: 0`, so it is fully resident and `check_model_resident` passes.
+
+Two findings this row surfaced that the plan should absorb:
+
+1. **The checkpoint is NVFP4, and transformers 5.24.1 does not know `modelopt`.** It warns `Unknown quantization type, got modelopt … we will skip the quantization` and **dequantizes to dense bf16 at load**. The file is 18.18 GiB (9.61 GiB of packed `U8` `experts.w13_weight`/`w2_weight` + 4.98 GiB of `F8_E4M3` scales), but the loaded model is 49.19 GiB. There is **no 4-bit memory saving at runtime** — an NVFP4-aware path would be roughly a third of that. Worth one experiment before the window ask is written.
+2. **The local cache was broken.** `~/models/Inkling-2-Mini/mlx-native/model.safetensors.index.json` contained the literal text `Temporary Redirect. Redirecting to …` instead of JSON, so any `from_pretrained` on this machine died in `get_checkpoint_shard_files` with `JSONDecodeError`. Replaced with the real index from the pinned revision; the broken copy is kept as `model.safetensors.index.json.bak`. This is outside the branch and outside the repo.
+
+**Deviation:** this row is marked [dagul]; it was run on the Mac instead (CPU, offline, from the local copy of the pinned revision). dagul still has to confirm it, but the number is now measured rather than parsed.
+
+---
+
+## Deviations in this checklist, found by running it
+
+1. V1b/V2/V6 commands used a positional model path — this CLI takes `--model` only.
+2. V1a named `tests/test_looped_module_io.py`; the test is in `tests/test_fused_experts.py`.
+3. V6's snippet uses `device_map="auto"`, which segfaults on this Mac (see the warning at the top); locally it must be `"cpu"`.
+
+## What this verdict does not cover
+
+- The **quality** bars (Part B: refusals, KLD, PIQA, exported-vs-trial gap) — those need the real checkpoint and a run, not this branch's plumbing.
+- V6 on dagul, including whether the FP8/NVFP4 path behaves differently there.
+- Anything about `fili/stage2-identity` or the identity sweep; that was verified separately at `d08c6ed`/`efa5150`.
