@@ -17,11 +17,12 @@ off `cd315cb`. Local commits only, nothing pushed.
 | `8aff764` | upstream #495 — re-score top trials on the merged model (`n_merged_score_trials`) |
 | `9a81a2c` | upstream lint drift under the locked ruff (`datetime.UTC`) |
 | `3c20539` | IP4 — Inkling CoT block `<|content_thinking|>` / `<|end_message|>` |
+| `5525702` | V1b fix — wrapped `attn.o_proj` resolved to its inner Linear (PEFT rejected the wrapper, so no trial could start) |
 
-Checks: `Ran 66 tests` OK, `ruff check --extend-select I` + `ruff format --check`
+Checks: `Ran 73 tests` OK, `ruff check --extend-select I` + `ruff format --check`
 clean, `ty check --error-on-warning` clean. Integration on the real
 `tiny-random/inkling2-loop` (CPU, offline): `installed shims on 12 blocks`,
-`DISCOVERY {'attn.o_proj': (1,12), 'mlp.down_proj': (96,12)}` — before IP3 the MoE
+`DISCOVERY {'attn.o_proj': (1,12), 'mlp.down_proj': (96,12)}`, PEFT accepts all 1164 targets — before IP3 the MoE
 was invisible and the ablation would have touched the attention only.
 
 ## 2. The one open number, measured
