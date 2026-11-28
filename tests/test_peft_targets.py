@@ -44,6 +44,18 @@ class _Unwrappable(nn.Module):
         self.proj = nn.Linear(HIDDEN, HIDDEN, bias=False)
 
 
+class _PeftWrappedLinear(nn.Module):
+    """Stand-in for PEFT's wrapped Linear (peft.tuners.lora.layer.Linear).
+
+    PEFT 0.21 no longer subclasses torch.nn.Linear, so the inner projection is
+    recognized by its ``base_layer`` attribute, not by class.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.base_layer = nn.Linear(HIDDEN, HIDDEN, bias=False)
+
+
 class _Layer(nn.Module):
     def __init__(self, wrapped: bool) -> None:
         super().__init__()
@@ -86,6 +98,13 @@ class UnwrapPeftTargetTests(unittest.TestCase):
     def test_leaves_a_non_linear_without_inner_projection_alone(self) -> None:
         module = _Unwrappable()
         self.assertIs(unwrap_peft_target(module), module)
+
+    def test_unwraps_a_peft_wrapped_projection(self) -> None:
+        # After apply_lora the inner projection is peft's Linear, not torch's;
+        # the wrapper must still resolve to it (base_layer is the PEFT marker).
+        wrapper = _GatedOutputProjection()
+        wrapper.linear = cast(Any, _PeftWrappedLinear())
+        self.assertIs(unwrap_peft_target(wrapper), wrapper.linear)
 
 
 class DiscoveryYieldsPeftTargetsTests(unittest.TestCase):

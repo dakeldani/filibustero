@@ -116,6 +116,12 @@ class Settings(BaseModel):
 # For each vector in the 2D-tensor `a`, computes the mean Euclidean distance
 # to the `k` nearest neighbors of the vector among the vectors in the 2D-tensor `b`.
 def mean_distances_to_knn(a: Tensor, b: Tensor, k: int) -> Tensor:
+    # topk() requires k <= the number of candidate rows. On MoE models with fused
+    # experts, each expert captures only the tokens routed to it, so b can hold
+    # fewer rows than prompts (reproduced on tiny-random/inkling2-loop and on the
+    # dagul run: neighbor_count 14 against single-row captures). Clamping k keeps
+    # the kNN well-defined for every module; the 400-prompt intent is unchanged.
+    k = min(k, b.shape[0])
     distances = torch.cdist(a, b)
     nearest_distances, _ = distances.topk(k, dim=1, largest=False)
     return nearest_distances.mean(1)
