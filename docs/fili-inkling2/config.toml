@@ -28,6 +28,6 @@ seed = 20261128
 
 study_checkpoint_dir = "/home/dakeldani/runs/inkling2-abliteration/checkpoints"
 
-export_strategy = "MERGE"
+export_strategy = "merge"
 max_shard_size = "5GB"
 modified_model_type = "decensored"
