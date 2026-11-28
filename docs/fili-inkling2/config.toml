@@ -8,7 +8,7 @@
 # fallbacks in the default list can double peak memory on a 49 GiB model.
 dtypes = ["bfloat16"]
 quantization = "none"
-device_map = "auto"
+device_map = { "" = "cuda" }   # whole model on the GB10; auto forces a disk-offload path that fails without offload_folder (measured)
 
 # Move analysis tensors to CPU as soon as possible; unified memory makes this
 # cheap and it keeps the headroom for the merged export.
