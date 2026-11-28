@@ -346,7 +346,9 @@ def get_readme_intro(
 
     return f"""# This is a {settings.modified_model_type} version of {
         model_link
-    }, made using [Heretic](https://heretic-project.org) v{version("heretic-llm")}
+    }, made using [filibustero](https://github.com/danilonuestro/filibustero) v{
+        version("heretic-llm")
+    }, a fork of [Heretic](https://github.com/p-e-w/heretic)
 {reproducibility_instructions}
 ## {modifier.modifier_name} parameters
 
