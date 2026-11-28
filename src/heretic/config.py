@@ -359,6 +359,11 @@ class Settings(BaseSettings):
                 "<thought>",
                 "</thought>",
             ),
+            # Inkling (e.g. thinkingmachines/Inkling-2-Mini).
+            (
+                "<|content_thinking|>",
+                "<|end_message|>",
+            ),
             # Unknown, suggested by user.
             (
                 "[THINK]",
