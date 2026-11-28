@@ -140,3 +140,47 @@ The sweep also adopted the README documentation line, which closes my §4 observ
 | upstream attribution intact | `p-e-w/heretic` 10× README, 2× pyproject, 1× banner |
 
 **Verdict: stage 2 verified at `d08c6ed`.** Package, module, CLI name and every provenance key untouched; AGPL text and upstream attribution verbatim; identity surfaces correct; both findings closed. Nothing pushed.
+
+---
+
+# Merge pass to master — stage 3, mechanical
+
+**Performed:** Saliksik, 2026-11-28, on worktree `/Users/dakeldani/dev/filibustero-master`. Base `cd315cb`. No content edits, no rebases, `--no-ff` throughout, local only.
+
+| # | source branch | head merged | merge commit |
+|---|---|---|---|
+| 1 | `fili/stage1` | `9dfd6ea` | `1b2b251` |
+| 2 | `fili/stage2-identity` | `eda5251` | `9995382` |
+| 3 | `fili/inkling2` | `8785ab7` | `47a6602` |
+| 4 | `docs/identity-inventory` | `2e78515` | `12d8ce8` |
+| 5 | `fili/stage2-identity` (moved mid-pass) | `9a2d3e0` | `7d9c23d` |
+| 6 | `docs/identity-inventory` (moved mid-pass) | `29d8575` | `c6c0ca6` |
+
+Two branches advanced while the pass ran; both follow-up commits were merged the same way rather than cherry-picked, so nothing is squashed.
+
+**One conflict, in `pyproject.toml` only** (stage2 vs inkling2, adjacent fields). Resolved by keeping both verified sides verbatim: stage2's `maintainers` and extended `keywords`, inkling2's `requires-python = ">=3.11"`. No third version invented. `README.md`, `src/heretic/main.py` and `src/heretic/utils.py` — the other files both branches touched — auto-merged with both sides present (checked: rebrand note, 3.11 line, `dakeldani/filibustero` URLs, banner, `get_cot_prefix_extension`, `rescore_top_trials_on_merged_models`).
+
+**Union proof.** Every file touched by exactly one branch is byte-identical to that branch's head (19 files checked, including all four new tests and `fused_experts.py`). For the four shared files, `git diff <branch> master` shows only the other branch's edits.
+
+**Proof on the merged tree:**
+
+```
+$ HF_HUB_OFFLINE=1 uv run --frozen python -m unittest discover -s tests -p 'test_*.py'
+Ran 66 tests in 1.446s
+OK
+$ uv run --frozen ruff format --check .        -> 37 files already formatted
+$ uv run --frozen ruff check --extend-select I . -> All checks passed!
+$ uv run --frozen ty check --error-on-warning .  -> All checks passed!
+$ uv build                                       -> heretic_llm-2.2.0.dev0.tar.gz + .whl
+```
+
+```
+$ git log --oneline master
+c6c0ca6 merge: docs/identity-inventory @29d8575 — verification record follow-up
+7d9c23d merge: fili/stage2-identity @9a2d3e0 — README artifact-format limits section
+12d8ce8 merge: docs/identity-inventory @2e78515 — identity inventory, verification record, Inkling support + checklist
+47a6602 merge: fili/inkling2 @8785ab7 — inkling2_loop support, upstream #600/#501/#495, CoT block, runbook
+1b2b251 merge: fili/stage1 @9dfd6ea — consolidated stage-1 docs
+```
+
+The fili docs stay tracked; the `git rm --cached` untrack pass is the separate pre-push step. Nothing pushed.
