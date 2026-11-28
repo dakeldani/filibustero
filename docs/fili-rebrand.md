@@ -116,7 +116,69 @@ $ uv run --python 3.10 python fstr.py
    Before the first push it needs either dani added as a collaborator on the moved repo or a token for
    `dakeldani`. Push access still answers today (checked 2026-11-28) because the account kept its rights,
    but the scope is the thing to fix, not the symptom.
-2. **Issues are off on the fork** and should be on now that upstream is archived and read-only.
-3. **`.github/workflows/ci.yml`** carries no identity string — nothing to change there today.
-4. Saliksik's inventory is the completeness authority; every CHANGE row it lists is in this branch.
-5. A new fili doc needs `git add -f` (see §3) — the stage-3 runbook and the merge report are next in line.
+2. **PAT scope** — the *old* `GITHUB_TOKEN` is fine-grained on `danilonuestro`; it keeps push because the
+   account kept its rights, but the new `DAKELDANI_GITHUB_TOKEN` is the correct token for this repo (admin,
+   scoped to `dakeldani/filibustero`, authenticates as `dakeldani`). Swap the stored `GITHUB_TOKEN` or
+   retire it before the first push.
+3. Saliksik's inventory is the completeness authority; every CHANGE row it lists is in this branch.
+4. A new fili doc needs `git add -f` (see §3) — the stage-3 runbook and the merge report are next in line.
+
+## 7. Repo settings — applied by API, 2026-11-28
+
+Applied with `DAKELDANI_GITHUB_TOKEN` (resource owner `dakeldani`, admin on the one repo). Every write is
+followed by a read-back of the field, never by the request body. Pre-state, for the record: `has_issues`
+False, `delete_branch_on_merge` False, topics `[]`, secret scanning and push protection both `disabled`,
+Dependabot alerts `disabled`, Actions already `enabled: true / allowed_actions: all`, and the repo already
+a fork of `p-e-w/heretic`.
+
+| # | Call | Write | Read-back |
+|---|------|-------|-----------|
+| 1 | `PATCH /repos/dakeldani/filibustero` `{"has_issues":true,"delete_branch_on_merge":true}` | 200 | `has_issues = True`, `delete_branch_on_merge = True` |
+| 2 | `PUT /repos/dakeldani/filibustero/topics` `{"names":[…]}` | 200 | `['abliteration','heretic','llm','transformers','uncensoring','filibustero']` |
+| 3 | `PATCH /repos/dakeldani/filibustero` `{"security_and_analysis":{"secret_scanning":{"status":"enabled"},"secret_scanning_push_protection":{"status":"enabled"}}}` | 200 | `secret_scanning = enabled`, `secret_scanning_push_protection = enabled` |
+| 4 | `PUT /repos/dakeldani/filibustero/vulnerability-alerts` | 204 | 204 (enabled) |
+| 5 | `PUT /repos/dakeldani/filibustero/actions/permissions/workflow` `{"default_workflow_permissions":"read"}` | 204 | `{"default_workflow_permissions": "read", "can_approve_pull_request_reviews": false}` |
+
+Script kept at `/tmp/fili-fmt/apply-settings.sh` (idempotent; re-running is safe). Branch protection on
+`master` deliberately waits until after the first push — there is nothing to protect before it exists.
+
+## 8. CI verdict — `.github/workflows/ci.yml`
+
+**Not red for any repo-specific reason. No adaptation made.** Read in full, checked 2026-11-28:
+
+- **0 `secrets.` references** — nothing assumes upstream's secrets.
+- **No release/publish target** — no tag trigger, no PyPI job; it is check-only.
+- Runner label is plain `ubuntu-latest`; `actions/checkout@v6` and `astral-sh/setup-uv@v7` both resolve
+  (verified as live tags; checkout is now at v7, setup-uv at v10, so the pinned majors still exist).
+- Actions are enabled on the fork (`enabled: true`, `allowed_actions: all`), so the workflow will actually
+  run rather than sit disabled.
+- The heavy step is upstream's own reproducibility suite (`uv run tests/run_tests.py`): 10 fixture dirs
+  (`deepseek-v4`, `deepseek-v4-ara`, `gemma-3`, `gemma-4e`, `gpt-oss`, `minicpm5`, `mistral-3`, `qwen2.5`,
+  `qwen3.5-moe`, `seed-oss`), all `tiny-random/*`, **no quantization anywhere** — so CPU-only runners can
+  do it. It downloads the tiny models, runs a real abliteration per fixture, compares SHA-256 and
+  `sys.exit("Tests failed.")` on a mismatch, which fails the job honestly.
+- Expect a **slow first run**: 6 matrix legs (Python 3.10–3.15) × 10 fixtures on CPU, no `fail-fast`.
+
+**One known future red, and it is stage 3's:** the `"3.10"` matrix leg dies the moment the transformers
+bump lands, because transformers v5.24 requires Python `>=3.11`. Saliksik already has it as one of the four
+coordinated edits (pin, `requires-python`, this matrix entry, classifier + README line). Nothing to do here
+today — the bump is not on this branch.
+
+## 9. Commit identity
+
+The clone's git identity now points at the account, so commits link to `dakeldani` instead of an unlinked
+`*@filibustero.local` address:
+
+```
+$ git -C /Users/dakeldani/dev/filibustero config user.name  "dakeldani"
+$ git -C /Users/dakeldani/dev/filibustero config user.email "1317403+dakeldani@users.noreply.github.com"
+```
+
+Repo-local config, and since all worktrees share one `.git`, one setting covers the clone — no `--global`,
+nothing on the host touched. The address is GitHub's noreply form (`<user-id>+<login>@users.noreply.github.com`,
+id from the API, not guessed).
+
+Honest note: this affects commits made from now on. The four earlier commits on `fili/stage2-identity`
+(`c37c8e3`, `0889963`, `d08c6ed`) stay authored by `Limbag <limbag@filibustero.local>`, which renders as an
+unlinked address. Re-authoring them is a `filter-branch`/rebase that **rewrites the verified shas** — worth
+it only before the first push, and dani's call.
