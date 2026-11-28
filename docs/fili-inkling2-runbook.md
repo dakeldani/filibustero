@@ -34,11 +34,16 @@ class: Inkling2LoopForConditionalGeneration
 ```
 
 Saliksik's header parse said ~27.8B / ~51.8 GiB and a third-party card claimed
-33.3B / ~62 GiB. The measured truth is **26.39B params / 49.15 GiB BF16**.
+33.3B / ~62 GiB. The measured truth is **26.39B params / 49.15 GiB BF16**, with
+**49.19 GiB resident** and meta tensors 0 confirmed independently in Saliksik's V6.
 
 `hf_quant_config.json` declares mixed NVFP4 + MXFP8; transformers warns
-`Unknown quantization type, got modelopt` and loads dequantized BF16, so the
-quantized checkpoint is a 20.2 GB container for a 49.15 GiB BF16 model.
+`Unknown quantization type, got modelopt ... we will skip the quantization` and
+**dequantizes to dense BF16 at load** — 18.18 GiB on disk becomes 49.19 GiB in
+memory, so there is no 4-bit saving at runtime and the window must be sized on
+BF16. (Saliksik also found and repaired a corrupt
+`~/models/Inkling-2-Mini/mlx-native/model.safetensors.index.json` on this machine,
+which broke every `from_pretrained`; `.bak` kept.)
 
 ## 3. Gate: can the run happen with the serving lane up? — NO
 
