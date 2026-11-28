@@ -8,7 +8,7 @@ authors = [
     { name = "Philipp Emanuel Weidmann", email = "pew@worldwidemann.com" }
 ]
 maintainers = [
-    { name = "Danilo Nuestro (danilonuestro)" }
+    { name = "Danilo Nuestro (dakeldani)" }
 ]
 requires-python = ">=3.10"
 keywords = ["llm", "transformer", "abliteration", "uncensoring", "heretic", "filibustero"]
@@ -57,10 +57,10 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/danilonuestro/filibustero"
-Repository = "https://github.com/danilonuestro/filibustero.git"
-Issues = "https://github.com/danilonuestro/filibustero/issues"
-Changelog = "https://github.com/danilonuestro/filibustero/releases"
+Homepage = "https://github.com/dakeldani/filibustero"
+Repository = "https://github.com/dakeldani/filibustero.git"
+Issues = "https://github.com/dakeldani/filibustero/issues"
+Changelog = "https://github.com/dakeldani/filibustero/releases"
 # Upstream's documentation site; still live and still accurate for the fork.
 Documentation = "https://heretic-project.org/tutorial"
 # Upstream project, archived 2026-11-28 (see README).

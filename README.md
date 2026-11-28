@@ -26,11 +26,13 @@ largest Heretic community. filibustero's own artifacts ship from the `dakeldani`
 
 ## Filibustero
 
-* **Repository:** <https://github.com/danilonuestro/filibustero>
+* **Repository:** <https://github.com/dakeldani/filibustero>
 * **Forked from:** <https://github.com/p-e-w/heretic> (archived 2026-11-28)
 * **Tool name:** still Heretic — package `heretic-llm`, CLI `heretic`. The rename is deferred to the
   fork's first release, so your environment and scripts keep working.
 * **Licence:** unchanged — AGPL-3.0-or-later, with upstream copyright and attribution intact.
+* **Documentation:** <https://heretic-project.org/tutorial> — upstream's tutorial, still the real
+  documentation for the tool and still accurate for the fork.
 
 The documentation below is upstream's, and still accurate for the fork unless stated otherwise.
 
@@ -334,7 +336,7 @@ If you use this fork specifically, you can cite it as well:
   year = {2026},
   publisher = {GitHub},
   journal = {GitHub repository},
-  howpublished = {\url{https://github.com/danilonuestro/filibustero}},
+  howpublished = {\url{https://github.com/dakeldani/filibustero}},
   note = {Fork of p-e-w/heretic}
 }
 ```

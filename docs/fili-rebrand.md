@@ -54,8 +54,12 @@ and are **not** for public consumption; public docs (README, pyproject, CONTRIBU
 Honest mechanic, so nobody is surprised: gitignore does not untrack what is already committed. The
 stage-1 docs stay tracked while we work (that is what lets the verifier `git show` them), and one
 `git rm --cached docs/fili-*.md` in the pre-push assembly takes them out of the tree with the files left
-on disk. New fili docs are never committed — except this one, added explicitly so the verifier can read
-it off the branch.
+on disk.
+
+**The trap, confirmed by probe (Saliksik, 2026-11-28):** a *new* fili doc is invisible to `git status`,
+`git add docs/` exits 0 and stages nothing, and a plain `git add <path>` exits 1. It needs
+**`git add -f docs/fili-*.md`**. So the next doc — a stage-3 runbook, the merge report — can sit
+uncommitted while the tree reads clean. This file was itself added with `-f`.
 
 ## 4. Namespace rules stage 4 inherits
 
@@ -64,11 +68,14 @@ it off the branch.
 and how the Hub search `other=heretic` finds them. Never `filibustero/…`, never `heretic-org/…` for our
 own ids (`heretic-org/…` remains a *link* to upstream).
 
-**GitHub:** the fork is `github.com/danilonuestro/filibustero` today; dani is transferring it to his other
-account, `github.com/dakeldani`. Per Chief, this branch keeps the `danilonuestro` URLs for now because
-`dakeldani/filibustero` 404s until the transfer is accepted — one sweep afterwards, not two. A transferred
-fork keeps its upstream association, so the "forked from" line and the attribution survive; the old URL
-redirects.
+**GitHub:** the fork lives at **`github.com/dakeldani/filibustero`**. dani transferred it on 2026-11-28
+from `danilonuestro`; the transfer keeps the upstream association (the repo is still a fork of
+`p-e-w/heretic`, so the "forked from" line and the attribution survive) and the old URL 301-redirects.
+Swept in one pass afterwards: 13 occurrences in 5 files — README (2), `pyproject.toml` (5, including the
+maintainer handle), the `main.py` banner (1), the `utils.py` model-card line (1), and the prose here — plus
+`git remote set-url origin`. Verified after the sweep: new URL `200`, old URL `301`.
+
+Everything is still local; the transfer touched no commit because nothing was pushed.
 
 ## 5. Evidence
 
@@ -105,10 +112,11 @@ $ uv run --python 3.10 python fstr.py
 
 ## 6. Open, not mine to decide
 
-1. **GitHub transfer to `github.com/dakeldani`** — pending dani's four clicks. After it: sweep the
-   `danilonuestro` URLs in README/pyproject and re-run the link check.
-2. **PAT scope** — the token is fine-grained on `danilonuestro`; it needs dani as a collaborator on the
-   moved repo, or a token for `dakeldani`, before the first push. Issues are also off on the fork and
-   should be on once upstream is archived.
+1. **PAT scope** — the token is fine-grained on `danilonuestro`, while the repo now lives on `dakeldani`.
+   Before the first push it needs either dani added as a collaborator on the moved repo or a token for
+   `dakeldani`. Push access still answers today (checked 2026-11-28) because the account kept its rights,
+   but the scope is the thing to fix, not the symptom.
+2. **Issues are off on the fork** and should be on now that upstream is archived and read-only.
 3. **`.github/workflows/ci.yml`** carries no identity string — nothing to change there today.
 4. Saliksik's inventory is the completeness authority; every CHANGE row it lists is in this branch.
+5. A new fili doc needs `git add -f` (see §3) — the stage-3 runbook and the merge report are next in line.
