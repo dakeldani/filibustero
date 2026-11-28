@@ -1,5 +1,8 @@
 <!--
-Hey there, thanks for contributing to Heretic!
+Hey there, thanks for contributing to filibustero!
+
+Note: this template is upstream's, kept for parity with p-e-w/heretic. PRs here are usually opened
+by an agent on dani's behalf, so the human-written rule below applies to the agent's output too.
 
 Please provide a 100% HUMAN-WRITTEN description of the contents and purpose of this pull request.
 Use the [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) format for the pull request title.

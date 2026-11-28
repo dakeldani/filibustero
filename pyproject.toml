@@ -1,14 +1,17 @@
 [project]
 name = "heretic-llm"
 version = "2.2.0.dev0"
-description = "Training-free language model modification"
+description = "filibustero — training-free language model modification (fork of p-e-w/heretic)"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 authors = [
     { name = "Philipp Emanuel Weidmann", email = "pew@worldwidemann.com" }
 ]
+maintainers = [
+    { name = "Danilo Nuestro (dakeldani)" }
+]
 requires-python = ">=3.10"
-keywords = ["llm", "transformer", "abliteration"]
+keywords = ["llm", "transformer", "abliteration", "uncensoring", "heretic", "filibustero"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
@@ -54,17 +57,20 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://heretic-project.org"
+Homepage = "https://github.com/dakeldani/filibustero"
+Repository = "https://github.com/dakeldani/filibustero.git"
+Issues = "https://github.com/dakeldani/filibustero/issues"
+Changelog = "https://github.com/dakeldani/filibustero/releases"
+# Upstream's documentation site; still live and still accurate for the fork.
 Documentation = "https://heretic-project.org/tutorial"
-Repository = "https://github.com/p-e-w/heretic.git"
-Issues = "https://github.com/p-e-w/heretic/issues"
-Changelog = "https://github.com/p-e-w/heretic/releases"
+# Upstream project, archived 2026-11-28 (see README).
+Upstream = "https://github.com/p-e-w/heretic"
 
 [project.scripts]
 heretic = "heretic.main:main"
 
 [build-system]
-requires = ["uv_build>=0.12.21,<0.13.0"]
+requires = ["uv_build>=0.12.21,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.ruff.lint]

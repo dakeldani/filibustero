@@ -1,12 +1,15 @@
-# THIS REPOSITORY HAS BEEN ARCHIVED. See https://github.com/p-e-w/heretic/issues/601 for more information.
+> **filibustero continues [p-e-w/heretic](https://github.com/p-e-w/heretic), archived by its author on
+> 2026-11-28 ([#601](https://github.com/p-e-w/heretic/issues/601)).** This is a fork: the tool, its
+> package and its CLI stay `heretic`; the project is filibustero. Upstream is frozen — the issues and
+> pull requests there are read-only.
 
 <div align="center">
 
 <img width="128" alt="Heretic logo" src="https://github.com/user-attachments/assets/df5f2840-2f92-4991-aa57-252747d7182e" />
 
-# Heretic
+# filibustero
 
-### Training-free language model modification
+### Heretic, continued — training-free language model modification
 
 **Remove censorship**, suppress slop, reduce sycophancy, and more.<br>
 All in an afternoon, on your gaming PC.
@@ -16,7 +19,26 @@ All in an afternoon, on your gaming PC.
 [![Follow us on Hugging Face](https://huggingface.co/datasets/huggingface/badges/resolve/main/follow-us-on-hf-md-dark.svg)](https://huggingface.co/heretic-org)&nbsp;&nbsp;&nbsp;
 [![Codeberg mirror](https://img.shields.io/badge/Codeberg%20mirror-black?logo=codeberg&style=for-the-badge)](https://codeberg.org/p-e-w/heretic)
 
+<sub>Discord, Matrix, Hugging Face (`heretic-org`) and Codeberg above are upstream's channels, still the
+largest Heretic community. filibustero's own artifacts ship from the `dakeldani` account on Hugging Face.</sub>
+
 </div>
+
+## Filibustero
+
+* **Repository:** <https://github.com/dakeldani/filibustero>
+* **Forked from:** <https://github.com/p-e-w/heretic> (archived 2026-11-28)
+* **Tool name:** still Heretic — package `heretic-llm`, CLI `heretic`. The rename is deferred to the
+  fork's first release, so your environment and scripts keep working.
+* **Licence:** unchanged — AGPL-3.0-or-later, with upstream copyright and attribution intact.
+* **Documentation:** <https://heretic-project.org/tutorial> — upstream's tutorial, still the real
+  documentation for the tool and still accurate for the fork.
+
+The documentation below is upstream's, and still accurate for the fork unless stated otherwise.
+
+> The counter above is the community-run [Heretic model statistics](https://heretic.sdad.pro/) page.
+> The Heretic Grimoire below is upstream's distributed manifest library; the fork keeps its format and
+> its manifests keep working, but the Grimoire itself stays upstream's.
 
 -----
 
@@ -83,6 +105,10 @@ for your hardware. Then run:
 pip install -U heretic-llm
 heretic Qwen/Qwen3-4B-Instruct-2507
 ```
+
+> Until the fork's first release, this installs **upstream's** `heretic-llm` from PyPI. filibustero
+> itself is installed from source (`pip install -e .` in a clone) for now; the package and the CLI
+> name are unchanged either way.
 
 Replace `Qwen/Qwen3-4B-Instruct-2507` with whatever model you want to process.
 **By default, Heretic performs censorship removal (refusal suppression).**
@@ -228,6 +254,10 @@ exists on Hugging Face.
 
 ## Heretic is made by humans!
 
+> **Note for the fork:** the section below is upstream's and describes the hand-written base we forked.
+> filibustero itself is developed with coding agents, so read "I" as Philipp Emanuel Weidmann and take
+> the claims as being about the code we inherited.
+
 Unlike lots of AI-related software today (and indeed lots of software in general),
 Heretic is **not** "vibe-coded".
 
@@ -297,10 +327,30 @@ If you use Heretic for your research, please cite it using the following BibTeX 
 }
 ```
 
+If you use this fork specifically, you can cite it as well:
+
+```bibtex
+@misc{filibustero,
+  author = {Nuestro, Danilo},
+  title = {Filibustero: continuation of Heretic},
+  year = {2026},
+  publisher = {GitHub},
+  journal = {GitHub repository},
+  howpublished = {\url{https://github.com/dakeldani/filibustero}},
+  note = {Fork of p-e-w/heretic}
+}
+```
+
 
 ## License
 
 Copyright &copy; 2025-2026  Philipp Emanuel Weidmann (<pew@worldwidemann.com>) + contributors
+
+Copyright &copy; 2026  Danilo Nuestro and the Filibustero contributors (the fork)
+
+This repository is a fork of [Heretic](https://github.com/p-e-w/heretic) (archived 2026-11-28).
+The upstream copyright and licence below are retained unchanged; the fork is released under the
+same licence, AGPL-3.0-or-later.
 
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU Affero General Public License as published by
