@@ -5,6 +5,16 @@
 
 **Environment note:** rows marked **[offline]** run with no network. Rows marked **[tiny]** need `tiny-random/inkling2-loop` cached once (`hf download tiny-random/inkling2-loop --local-dir /tmp/inkling-tiny`). Row V6 needs dagul.
 
+**Apple-silicon warning — measured 2026-11-28, transformers 5.24.1 + torch 2.14.1, MPS available.** Loading `tiny-random/inkling2-loop` with `device_map="mps"` — which is exactly what the default `device_map="auto"` resolves to on this Mac — dies with `Fatal Python error: Segmentation fault` (exit 139) in a worker thread of transformers' parallel weight materializer:
+
+```
+File ".../transformers/core_model_loading.py", line 1465 in _materialize_copy
+File ".../transformers/core_model_loading.py", line 1487 in _job
+File ".../concurrent/futures/thread.py", line 59 in run
+```
+
+`device_map="cpu"` and no `device_map` at all both load and return logits (exit 0). Attribution: it is **not heretic** — the crash reproduces from plain `from_pretrained`, with no heretic frame on the stack — and it is **not MPS in general** — `tiny-random/gemma-3` and `tiny-random/minicpm5` load onto `mps:0` fine in the same venv. (`tiny-random/qwen3.5-moe` was inconclusive: it exceeded a 180 s timeout rather than crashing.) So every **[tiny]** row below runs with `device_map="cpu"` here, and nobody should run the Mac lane with the default `device_map="auto"` until this is understood.
+
 **The trap this checklist exists for:** a run can complete on Inkling and still be wrong in two silent ways — the looped capture can keep first-pass activations (no crash, wrong data), and the MoE can stay undiscovered (no crash, attention-only ablation). Both are invisible in a green test suite. V1 and V2 are the rows that catch them.
 
 ---
