@@ -24,6 +24,12 @@ The build pin is the inventory's one real finding: `uv_build<0.13.0` while both 
 Widened to `<0.14.0` and verified with a clean `uv build`. It is metadata, not behaviour; it can move to
 stage 3 if Chief prefers.
 
+One defect was found in Chief's audit of the first head (`c37c8e3`) and fixed in a follow-up commit on
+this branch: the PR template had a **nested** `<!--`, and HTML comments do not nest — the inner marker was
+inert, so the comment closed early and upstream's instructions rendered as visible text with a literal
+`-->` under them. Now exactly one `<!--` … `-->` pair, with the parity note written as a plain `Note:` line
+inside it. Rendering re-checked by stripping the pair: no stray `<!--` or `-->` left in the visible text.
+
 ## 2. What was deliberately kept
 
 * **Package `heretic-llm`, module `heretic`, console script `heretic`.** `reproduce.py` treats the
