@@ -3,7 +3,7 @@
 
 from collections.abc import Callable
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, TypeAlias, cast
 
 import torch
@@ -29,6 +29,7 @@ from transformers.generation import (
 )
 
 from .config import QuantizationMethod, Settings
+from .fused_experts import install_fused_expert_shims, remove_fused_expert_shims
 from .system import empty_cache
 from .utils import Prompt, batchify, format_exception, print
 
@@ -93,11 +94,47 @@ def _collapse_flattened_residual_streams(
     )
 
 
+def _select_final_token_activations(
+    tensor: Tensor,
+    batch_size: int,
+    sequence_length: int,
+) -> Tensor:
+    """
+    Extract the activation rows that represent each prompt.
+
+    Most projections receive 3D tensors of shape (prompt, position, feature) and
+    contribute their final position. Some MoE projections (e.g.
+    shared_expert.down_proj in Qwen3.5/3.6 MoE) receive a flattened 2D copy of the
+    token grid, of shape (prompt * position, feature), which is unflattened first.
+
+    Routed experts are different again: the block gathers the tokens routed to one
+    expert before calling it, so the leading dimension is that expert's token count
+    and has no per-prompt structure. Those rows are all kept as they are.
+    """
+    if tensor.dim() == 3:
+        return tensor[:, -1, :]
+    if tensor.dim() == 2:
+        expected_tokens = batch_size * sequence_length
+        if tensor.shape[0] == expected_tokens:
+            # A flattened copy of the full token grid (e.g. a shared-expert
+            # projection): recover the grid and take the final token per prompt.
+            return tensor.unflatten(0, (batch_size, sequence_length))[:, -1, :]
+        # A MoE block gathers only the tokens routed to a given expert before
+        # calling it, so the leading dimension is that expert's token count and
+        # carries no per-prompt structure. Keep every routed row - they are all
+        # genuine samples of the module, and input/output stay row-aligned.
+        return tensor
+    raise ValueError(
+        f"Expected 2D or 3D module activation tensor, got {tensor.dim()}D "
+        f"tensor with shape {tuple(tensor.shape)}"
+    )
+
+
 # Some chat templates (e.g. gpt-oss) insert the current date into the prompt,
 # which makes the residuals, and therefore the modified model, depend on the day
 # Heretic is run. Rendering templates with a fixed date keeps results reproducible.
 def strftime_fixed_date(format: str) -> str:
-    return datetime(2026, 1, 1, tzinfo=timezone.utc).strftime(format)
+    return datetime(2026, 1, 1, tzinfo=UTC).strftime(format)
 
 
 def chat_template_supports_system_role(tokenizer: PreTrainedTokenizerBase) -> bool:
@@ -260,6 +297,10 @@ class Model:
         if self.model is None:
             raise Exception("Failed to load model with all configured dtypes.")
 
+        # Models that pack their MoE experts into fused 3-D parameters need
+        # per-expert shims before anything discovers modifiable modules.
+        install_fused_expert_shims(self.model)
+
         check_model_resident(self.model)
 
         print(f"* Transformer model with [bold]{len(self.get_layers())}[/] layers")
@@ -388,11 +429,16 @@ class Model:
             # Merge and unload
             print("* Merging LoRA adapters into base model...")
             merged_model = peft_model.merge_and_unload()
+            # The merge wrote through the aliased shim weights into the fused
+            # parameters, so the shims can go: this restores the original forward
+            # and leaves the exported state_dict with the checkpoint's own keys.
+            remove_fused_expert_shims(merged_model)
             return merged_model
         else:
             # Non-quantized model - can merge directly
             print("* Merging LoRA adapters into base model...")
             merged_model = self.model.merge_and_unload()
+            remove_fused_expert_shims(merged_model)
             # merge_and_unload() modifies self.model in-place, destroying LoRA adapters.
             # Mark for full reload if user switches trials later.
             self.needs_reload = True
@@ -447,6 +493,10 @@ class Model:
             **self.revision_kwargs,
             **extra_kwargs,
         )
+
+        # Models that pack their MoE experts into fused 3-D parameters need
+        # per-expert shims before anything discovers modifiable modules.
+        install_fused_expert_shims(self.model)
 
         check_model_resident(self.model)
 
@@ -544,6 +594,14 @@ class Model:
             for expert in layer.moe.experts:  # ty:ignore[not-iterable, unresolved-attribute]
                 try_add("mlp.down_proj", expert.output_linear)  # ty: ignore[unresolved-attribute]
 
+        # Fused-expert MoE blocks (e.g. Inkling2Loop), where the experts are 3-D
+        # parameters rather than modules and `mlp.down_proj` does not exist at all.
+        # See fused_experts.py for why these are invisible without shims.
+        with suppress(Exception):
+            for container in (layer.mlp, layer.mlp.experts):  # ty: ignore[unresolved-attribute]
+                for shim in getattr(container, "expert_shims", []):
+                    try_add("mlp.down_proj", shim.down_proj)
+
         # We need at least one module across all components.
         total_modules = sum(len(mods) for mods in modules.values())
         assert total_modules > 0, "No modifiable modules found in layer"
@@ -588,11 +646,7 @@ class Model:
             result.append({"role": "user", "content": "\n\n".join(pending)})
         return result
 
-    def generate(
-        self,
-        prompts: list[Prompt],
-        **kwargs: Any,
-    ) -> tuple[BatchEncoding, GenerateDecoderOnlyOutput | LongTensor]:
+    def _tokenize_prompts(self, prompts: list[Prompt]) -> BatchEncoding:
         chats = [
             self._apply_system_role(
                 [
@@ -623,22 +677,34 @@ class Model:
                 prompt + self.settings.response_prefix for prompt in chat_prompts
             ]
 
-        inputs = self.tokenizer(
+        return self.tokenizer(
             chat_prompts,
             return_tensors="pt",
             padding=True,
             return_token_type_ids=False,
         ).to(self.model.device)
 
+    def _generate_inputs(
+        self,
+        inputs: BatchEncoding,
+        **kwargs: Any,
+    ) -> GenerateDecoderOnlyOutput | LongTensor:
         # FIXME: The type checker has been disabled here because of the extremely complex
         #        interplay between different generate() signatures and dynamic delegation.
-        outputs = self.model.generate(
+        return self.model.generate(
             **inputs,
             **kwargs,
             pad_token_id=self.tokenizer.pad_token_id,
             do_sample=False,  # Use greedy decoding to ensure deterministic outputs.
         )  # ty:ignore[call-non-callable]
 
+    def generate(
+        self,
+        prompts: list[Prompt],
+        **kwargs: Any,
+    ) -> tuple[BatchEncoding, GenerateDecoderOnlyOutput | LongTensor]:
+        inputs = self._tokenize_prompts(prompts)
+        outputs = self._generate_inputs(inputs, **kwargs)
         return inputs, outputs
 
     def get_responses(
@@ -809,6 +875,10 @@ class Model:
         # tensors of shape (prompt, component).
         module_io: ModuleIO = []
 
+        inputs = self._tokenize_prompts(prompts)
+        input_ids = cast(Tensor, inputs["input_ids"])
+        batch_size, sequence_length = input_ids.shape[0], input_ids.shape[1]
+
         def get_hook(
             layer_index: int,
             component: str,
@@ -819,26 +889,43 @@ class Model:
                 inputs: tuple[Tensor, ...],
                 outputs: Tensor,
             ) -> None:
-                if len(module_io) == layer_index:
-                    # First invocation of the hook for this layer.
+                # Looped architectures re-run a block of layers several times per
+                # forward pass (e.g. Inkling2Loop: loop_config core_start/core_end
+                # re-executed num_passes times), so the same layer - and therefore
+                # this hook - fires more than once. Layers still run in order on the
+                # first pass, so append on first sight and overwrite afterwards:
+                # the capture is deliberately last-pass-wins. The modification
+                # applies to the weights on every pass, and the last pass is the one
+                # whose output feeds the rest of the network.
+                if len(module_io) <= layer_index:
                     module_io.append({})
-
-                # Layers are invoked in order during inference,
-                # so this should always hold.
-                assert len(module_io) == layer_index + 1
 
                 if component not in module_io[layer_index]:
                     module_io[layer_index][component] = {}
 
-                # Each module should be invoked at most once per inference step.
-                assert module_index not in module_io[layer_index][component]
+                # No "invoked at most once" assertion: re-runs overwrite below.
 
                 # inputs[0] and outputs have shape (prompt, position, component),
-                # so this extracts the input/output at the end of each prompt.
-                # Move to CPU to decouple from device assignments, which can
+                # or (prompt * position, component) for MoE projections that flatten
+                # the token grid. Extract the input/output at the end of each prompt
+                # and move to CPU to decouple from device assignments, which can
                 # change between model reloads in multi-GPU configurations.
-                input = inputs[0][:, -1, :].detach().clone().cpu()
-                output = outputs[:, -1, :].detach().clone().cpu()
+                input = (
+                    _select_final_token_activations(
+                        inputs[0], batch_size, sequence_length
+                    )
+                    .detach()
+                    .clone()
+                    .cpu()
+                )
+                output = (
+                    _select_final_token_activations(
+                        outputs, batch_size, sequence_length
+                    )
+                    .detach()
+                    .clone()
+                    .cpu()
+                )
 
                 # The modules associated with a component (e.g. expert MLPs)
                 # are not necessarily invoked in order, nor are all of them
@@ -859,14 +946,15 @@ class Model:
                         )
                     )
 
-        self.generate(
-            prompts,
-            max_new_tokens=1,
-            use_cache=False,
-        )
-
-        for hook_handle in hook_handles:
-            hook_handle.remove()
+        try:
+            self._generate_inputs(
+                inputs,
+                max_new_tokens=1,
+                use_cache=False,
+            )
+        finally:
+            for hook_handle in hook_handles:
+                hook_handle.remove()
 
         return module_io
 

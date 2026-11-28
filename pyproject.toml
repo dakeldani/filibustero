@@ -10,7 +10,7 @@ authors = [
 maintainers = [
     { name = "Danilo Nuestro (dakeldani)" }
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 keywords = ["llm", "transformer", "abliteration", "uncensoring", "heretic", "filibustero"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
@@ -19,7 +19,6 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -47,7 +46,7 @@ dependencies = [
     "torch",  # version deliberately unspecified
     "torchvision",  # version deliberately unspecified
     "tqdm~=4.70",
-    "transformers[kernels]~=5.18",
+    "transformers[kernels]>=5.24.1",
 ]
 
 [dependency-groups]
@@ -84,15 +83,36 @@ ignore = [
 [tool.uv]
 exclude-newer = "7 days"
 
+# transformers 5.24.1 (which adds the `inkling2_loop` architecture) was published
+# 2026-11-24, inside the rolling 7-day window above. The override is scoped to the
+# single package and can be dropped once 5.24.1 ages out (~2026-12-01T16:11Z).
+exclude-newer-package = { transformers = "2026-11-25" }
+
 [tool.uv.sources]
-torch = { index = "pytorch" }
-torchvision = { index = "pytorch" }
+# One lock, both worlds. The macOS/CPU index is the default; Linux aarch64 (the GB10
+# boxes) gets the CUDA 13.0 build of the same torch version. The aarch64 guard keeps
+# x86_64 CI on CPU wheels instead of pulling ~3 GB of CUDA runtime per job.
+torch = [
+    { index = "pytorch", marker = "sys_platform != 'linux' or platform_machine != 'aarch64'" },
+    { index = "pytorch-cu130", marker = "sys_platform == 'linux' and platform_machine == 'aarch64'" },
+]
+torchvision = [
+    { index = "pytorch", marker = "sys_platform != 'linux' or platform_machine != 'aarch64'" },
+    { index = "pytorch-cu130", marker = "sys_platform == 'linux' and platform_machine == 'aarch64'" },
+]
 
 [[tool.uv.index]]
 # Default to CPU wheels for PyTorch to avoid issues in CI.
-# Can be overridden by passing `--index pytorch=<url>` to uv.
+# Note `--index pytorch=<url>` on the command line breaks resolution under
+# `exclude-newer` (the CUDA wheels pull nvidia-* packages with no upload dates),
+# which is why the CUDA index is selected by marker instead.
 name = "pytorch"
 url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
 explicit = true
 
 [tool.uv.build-backend]
