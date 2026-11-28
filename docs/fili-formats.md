@@ -103,7 +103,7 @@ python3 -m venv venv && ./venv/bin/pip install -r requirements/requirements-conv
 ```bash
 ./venv/bin/python convert_hf_to_gguf.py \
   --outtype bf16 \
-  --outfile /out/fili-inkling-2-mini-abliterated-bf16.gguf \
+  --outfile /out/Inkling-2-Mini-heretic-bf16.gguf \
   /src/abliterated-bf16
 ```
 
@@ -133,15 +133,15 @@ The text conversion logs `converting the text backbone only; vision and MTP tens
 ```bash
 # vision projector -> mmproj-*.gguf (prefix added automatically)
 ./venv/bin/python convert_hf_to_gguf.py --mmproj --outtype f16 \
-  --outfile /out/mmproj-fili-inkling-2-mini-abliterated.gguf /src/abliterated-bf16
+  --outfile /out/mmproj-Inkling-2-Mini-heretic.gguf /src/abliterated-bf16
 
 # MTP head (optional; only if the artifact should serve speculative decoding)
 ./venv/bin/python convert_hf_to_gguf.py --mtp --outtype bf16 \
-  --outfile /out/mtp-fili-inkling-2-mini-abliterated.gguf /src/abliterated-bf16
+  --outfile /out/mtp-Inkling-2-Mini-heretic.gguf /src/abliterated-bf16
 
 # DSpark drafter (alternative to MTP; --mtp/--dspark/--no-mtp are mutually exclusive)
 ./venv/bin/python convert_hf_to_gguf.py --dspark --outtype bf16 \
-  --outfile /out/dspark-fili-inkling-2-mini-abliterated.gguf /src/abliterated-bf16
+  --outfile /out/dspark-Inkling-2-Mini-heretic.gguf /src/abliterated-bf16
 ```
 
 ### 3.5 Quantize
@@ -153,8 +153,8 @@ Loop tensors must stay F32 — the converter forces it, and `llama-quantize` mus
 ```bash
 ./build/bin/llama-quantize \
   --imatrix /out/imatrix.gguf \
-  /out/fili-inkling-2-mini-abliterated-bf16.gguf \
-  /out/fili-inkling-2-mini-abliterated-Q8_0.gguf Q8_0
+  /out/Inkling-2-Mini-heretic-bf16.gguf \
+  /out/Inkling-2-Mini-heretic-Q8_0.gguf Q8_0
 ```
 
 Ship BF16 + one working quant (Q8_0 for fidelity, Q4_K_M only if size demands it). Requantizing an
@@ -191,13 +191,13 @@ parallel does not.
 # BF16 MLX (from our BF16 source)
 ./venv-mlx/bin/python -m mlx_lm.convert \
   --hf-path /src/abliterated-bf16 \
-  --mlx-path /out/fili-inkling-2-mini-abliterated-mlx-bf16 \
+  --mlx-path /out/Inkling-2-Mini-heretic-mlx-bf16 \
   --dtype bfloat16
 
 # 4-bit affine for Metal (the shipping quant)
 ./venv-mlx/bin/python -m mlx_lm.convert \
   --hf-path /src/abliterated-bf16 \
-  --mlx-path /out/fili-inkling-2-mini-abliterated-mlx-4bit \
+  --mlx-path /out/Inkling-2-Mini-heretic-mlx-4bit \
   -q --q-bits 4 --q-group-size 64 --q-mode affine
 ```
 
@@ -211,16 +211,22 @@ router in f32 (`mlx-community/Inkling-2-Mini-4bit`, revision `9c0e2960609ba7cb40
 
 ## 5. Manifest, naming and repo shape (prep, not publish)
 
-**Open decision for dani, in every naming proposal: the org identity.** Personal account vs a new org
-changes every repo id below and is not decided here.
+**Namespace — settled by dani 2026-11-28, do not reopen.** Artifacts ship under the **`dakeldani` HF
+account, no org**, one repo per model, id **`dakeldani/<Base>-heretic`**; the `-heretic` suffix stays
+(the Hub tag `other=heretic` is how the ecosystem finds these models). Never `filibustero/…` and never
+`heretic-org/…` for our own ids — `heretic-org/…` stays a *link* to upstream. This section was written
+before that call, so every id below is the corrected form; stage 2's `docs/fili-identity-inventory.md`
+§7 is the decision record.
 
-Naming, one repo per model, both legs inside it:
+For this artifact: base `thinkingmachines/Inkling-2-Mini` @
+`c9d028302cd0f035fdf8e7e91f089a4ce94d2195` (checked 2026-11-28, ungated) → repo
+**`dakeldani/Inkling-2-Mini-heretic`**.
 
 ```
-<org>/fili-inkling-2-mini-abliterated            # HF tree + model card + LICENSE + manifest
-  gguf/fili-inkling-2-mini-abliterated-bf16.gguf
-  gguf/fili-inkling-2-mini-abliterated-Q8_0.gguf
-  gguf/mmproj-fili-inkling-2-mini-abliterated.gguf
+dakeldani/Inkling-2-Mini-heretic        # HF tree + model card + LICENSE + manifest
+  gguf/Inkling-2-Mini-heretic-bf16.gguf
+  gguf/Inkling-2-Mini-heretic-Q8_0.gguf
+  gguf/mmproj-Inkling-2-Mini-heretic.gguf
   mlx-bf16/    mlx-4bit/                          # MLX trees as directories
   MANIFEST.json                                   # per-file sha256 + bytes + the pins from §3.1/§4.1
 ```
@@ -309,7 +315,8 @@ CPU). Its GGUF metadata dump goes in here when it lands; gates 5–10 still need
 
 ## 8. Flags for dani (one line each)
 
-1. **Org identity** — personal vs new org decides every repo id; still open.
+1. **Namespace** — settled 2026-11-28: `dakeldani/<Base>-heretic`, no org, suffix kept (§5); this
+   artifact is `dakeldani/Inkling-2-Mini-heretic`. Nothing for dani to decide here unless it breaks.
 2. **MLX depends on an open draft PR** (#2086). Pinning the commit is safe today; if it merges, re-pin to
    a release and re-verify — the leg is not on a published `mlx-lm` yet.
 3. **Artifact set is wider than one file per format**: this model is multimodal with an MTP head, so GGUF
