@@ -57,7 +57,7 @@ Three rules behind the tags:
 | 234 | `[my](https://github.com/p-e-w)` | **KEEP** | refers to him |
 | 256-269 | Prior art list | **KEEP** | |
 | 272-282 | Acknowledgments | **KEEP** | |
-| 285-298 | Citation / BibTeX | **KEEP + ADD** | keep his entry verbatim; add a second `@misc{filibustero, …}` with `howpublished = {\url{https://github.com/danilonuestro/filibustero}}` and `note = {Fork of p-e-w/heretic}` |
+| 285-298 | Citation / BibTeX | **KEEP + ADD** | keep his entry verbatim; add a second `@misc{filibustero, …}` with `howpublished = {\url{https://github.com/dakeldani/filibustero}}` and `note = {Fork of p-e-w/heretic}` |
 | 301-319 | License section | **KEEP + ADD** | keep every line. Add one sentence: "filibustero is a fork of Heretic by Philipp Emanuel Weidmann; the AGPL-3.0-or-later licence and all upstream attribution are retained." |
 
 No other line in the README needs to move. 73 lines mention "heretic" — that is the tool name, and it stays.
@@ -69,16 +69,16 @@ No other line in the README needs to move. 73 lines mention "heretic" — that i
 | `pyproject.toml:4` | `description = "Training-free language model modification"` | **CHANGE** | `"filibustero — training-free language model modification (fork of p-e-w/heretic)"` |
 | `pyproject.toml:7-9` | `authors = [{Philipp Emanuel Weidmann}]` | **CHANGE** | keep him as author, add `maintainers = [{ name = "Danilo Nuestro", email = "…" }]` (dani's address to be filled) |
 | `pyproject.toml:11` | `keywords = ["llm", "transformer", "abliteration"]` | **CHANGE** | add `"heretic"`, `"filibustero"`, `"uncensoring"` |
-| `pyproject.toml:56` | `Homepage = "https://heretic-project.org"` | **CHANGE** | `"https://github.com/danilonuestro/filibustero"` |
+| `pyproject.toml:56` | `Homepage = "https://heretic-project.org"` | **CHANGE** | `"https://github.com/dakeldani/filibustero"` |
 | `pyproject.toml:57` | `Documentation = "https://heretic-project.org/tutorial"` | **KEEP** | upstream's tutorial still describes 2.x accurately and the site is up (HTTP 200 on 2026-11-28). Revisit when we have docs |
-| `pyproject.toml:58` | `Repository = "https://github.com/p-e-w/heretic.git"` | **CHANGE** | `"https://github.com/danilonuestro/filibustero.git"` |
+| `pyproject.toml:58` | `Repository = "https://github.com/p-e-w/heretic.git"` | **CHANGE** | `"https://github.com/dakeldani/filibustero.git"` |
 | `pyproject.toml:59` | `Issues = "https://github.com/p-e-w/heretic/issues"` | **CHANGE** | ours — the upstream tracker is read-only |
 | `pyproject.toml:60` | `Changelog = "https://github.com/p-e-w/heretic/releases"` | **CHANGE** | ours (empty until first release; that is fine and better than sending people to a frozen tracker) |
 | `pyproject.toml:67` | `requires = ["uv_build>=0.12.21,<0.13.0"]` | **CHANGE** (see §5) | `">=0.12.21,<0.14.0"` |
-| `src/heretic/main.py:201` | banner URL `https://heretic-project.org` | **CHANGE** | `https://github.com/danilonuestro/filibustero` — the first URL a user sees should be ours |
+| `src/heretic/main.py:201` | banner URL `https://heretic-project.org` | **CHANGE** | `https://github.com/dakeldani/filibustero` — the first URL a user sees should be ours |
 | `src/heretic/main.py:203` | banner URL `https://github.com/p-e-w/heretic` | **KEEP** | it is the provenance line; append ` (upstream, archived)` |
 | `src/heretic/main.py:199` | ASCII wordmark + `v{version('heretic-llm')}` | **KEEP** | the art spells HERETIC, the CLI is `heretic` |
-| `src/heretic/utils.py:349` | model card: `made using [Heretic](https://heretic-project.org) v{version("heretic-llm")}` | **CHANGE** | `made using [filibustero](https://github.com/danilonuestro/filibustero) v{version("heretic-llm")}, a fork of [Heretic](https://github.com/p-e-w/heretic)`. **This lands in every model we publish** — the single highest-value identity change after the README. Not hash-relevant: the card is not part of the weight hashes |
+| `src/heretic/utils.py:349` | model card: `made using [Heretic](https://heretic-project.org) v{version("heretic-llm")}` | **CHANGE** | `made using [filibustero](https://github.com/dakeldani/filibustero) v{version("heretic-llm")}, a fork of [Heretic](https://github.com/p-e-w/heretic)`. **This lands in every model we publish** — the single highest-value identity change after the README. Not hash-relevant: the card is not part of the weight hashes |
 | `.github/pull_request_template.md:2` | `thanks for contributing to Heretic!` | **CHANGE** | `thanks for contributing to filibustero!` |
 | `.github/pull_request_template.md:11-21` | "Do NOT write the description using an LLM… I am a human… AI use declaration" | **KEEP+NOTE** | upstream's rules for *his* PRs. Our fork's PRs are agent-written by design; add one line saying the declaration is kept for upstream parity. Note that nobody but dani opens PRs here right now, so this is cosmetic |
 | `.github/workflows/ci.yml` | `branches: [master]`, no identity string | **KEEP** | our default branch is also `master` |
@@ -107,11 +107,11 @@ Settings → General (description, homepage) and the topics box:
 
 ```
 description: filibustero — the continuation of p-e-w/heretic (archived 2026-11-28). Training-free language model modification: remove censorship, suppress slop, reduce sycophancy.
-homepage:    https://github.com/danilonuestro/filibustero
+homepage:    https://github.com/dakeldani/filibustero
 topics:      llm, abliteration, heretic, filibustero, uncensoring, transformers, model-modification, agpl
 ```
 
-Notes: do **not** rename the repo to `heretic` — `danilonuestro/filibustero` is already the fork's name and the group rule keeps `heretic` for the tool. The repo description is the one place where the words "continuation" and "archived" belong together; it is what a visitor sees before the README. GitHub's "forked from p-e-w/heretic" line already renders above the description and needs no work from us.
+Notes: do **not** rename the repo to `heretic` — `dakeldani/filibustero` is already the fork's name and the group rule keeps `heretic` for the tool. The repo description is the one place where the words "continuation" and "archived" belong together; it is what a visitor sees before the README. GitHub's "forked from p-e-w/heretic" line already renders above the description and needs no work from us.
 
 ## 7. HF namespace rows (for Limbag, when prep starts)
 
