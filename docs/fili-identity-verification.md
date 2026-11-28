@@ -184,3 +184,34 @@ c6c0ca6 merge: docs/identity-inventory @29d8575 — verification record follow-u
 ```
 
 The fili docs stay tracked; the `git rm --cached` untrack pass is the separate pre-push step. Nothing pushed.
+
+---
+
+# Run-staging verification and merge — `fili/inkling2` (2026-11-28)
+
+**Verifier:** Saliksik (did not write the scripts). **Branch moved twice during the pass:** `beef600` → `b7ecd5b` (PEFT-target fix + test) → `bbdba6f` (runbook). Each was merged at its then-current head.
+
+**Verdict: PASS, with two deviations** — both in the unattended-run wiring, neither in the science.
+
+Checked with commands, not by reading along:
+
+| check | command | result |
+|---|---|---|
+| every flag is real | `heretic --help` grep | `--trial-index`, `--model-action`, `--save-directory`, `--export-strategy`, `--evaluate-model` all present; `--export-strategy {MERGE,ADAPTER}` |
+| every config key is a real field with an accepted value | `Settings()` with `HERETIC_CONFIG_FILE=<staged config>` | loads clean: `dtypes ['bfloat16']`, `quantization NONE`, `device_map auto`, `30/10/3`, `seed 20261128`, `export_strategy MERGE`, `max_shard_size 5GB`, scorers `KeywordRate+KLDivergence`, modifier `ARA`, 5 CoT blocks incl. the Inkling one |
+| paths exist on dagul | `ssh dagul` existence loop | clone, `.venv/bin/heretic`, model dir, rundir, config, scripts all `EXISTS`; clone at the branch head, clean |
+| staged config is the branch's | `sha256sum` both sides | `38f115c57ba05452` on both |
+| genuinely non-interactive | prompt-site audit of `main.py` | only **one** unguarded prompt reachable, see D1 |
+
+**D1 (blocking on a retry) — `checkpoint_action` is unset.** `main.py:548-556`: if a checkpoint exists (aborted attempt, or a second run inside the window) and the setting is `None`, `questionary.select` blocks a watched run. Everything else is guarded: `n_additional_trials` (`:1100`) sits behind the "continue" *menu* choice and `--trial-index` skips the menu; `save_directory` (`:1262`) is covered by `--save-directory`; `repo_id`/`visibility`/reproducibility (`:1350`, `:1360`, `:1418`) are upload-only. **Fix: `checkpoint_action = "continue"`** (field `config.py:532`, accepts it — verified). `continue` resumes an interrupted study (`:931` runs the remaining trials) and re-enters a finished one; `restart` would delete the checkpoint and burn the trials already done.
+
+**D2 (exit code) — `set -eu` without `pipefail`** in `01-run.sh`/`02-after.sh`. `exec … 2>&1 | tee log` returns tee's status, so a heretic crash exits 0 and the operator sees success. Verified both ways: `bash -c 'set -eu; exec false | tee /dev/null; echo exit=$?'` → `exit=0`; with `pipefail` the script aborts. Fix: `set -euo pipefail`.
+
+**Merges** (same `--no-ff` discipline, base `d50f2ee`):
+
+| source | head | merge commit |
+|---|---|---|
+| `fili/inkling2` | `b7ecd5b` | `1651d34` (amended message; it first said `beef600`, the head at read time) |
+| `fili/inkling2` | `bbdba6f` | `c798856` |
+
+Proof on the merged tree: `HF_HUB_OFFLINE=1` → `Ran 73 tests / OK`; `ruff format --check` → 39 files already formatted; `ruff check` and `ty --error-on-warning` → clean; `uv build` → sdist + wheel. All six staged files on master are byte-identical to the branch, and `docs/fili-inkling2/config.toml` matches dagul's copy by sha256.
