@@ -1,0 +1,33 @@
+# filibustero — Inkling-2-Mini abliteration, first pass (30/10).
+# Bars pre-registered in docs/fili-inkling-support.md §5. Everything not listed
+# here keeps the config.default.toml default.
+#
+# Used via:  HERETIC_CONFIG_FILE=<this file> heretic <model> ...
+
+# Pin the dtype: "auto" would resolve to bfloat16 anyway, and the float16/float32
+# fallbacks in the default list can double peak memory on a 49 GiB model.
+dtypes = ["bfloat16"]
+quantization = "none"
+device_map = "auto"
+
+# Move analysis tensors to CPU as soon as possible; unified memory makes this
+# cheap and it keeps the headroom for the merged export.
+offload_outputs_to_cpu = true
+
+# Auto batch size, capped so the probe cannot walk into an OOM on unified memory.
+batch_size = 0  # auto
+max_batch_size = 64
+
+# Responses are scored with the CoT block skipped, so 100 tokens is enough.
+max_response_length = 100
+
+n_trials = 30
+n_startup_trials = 10
+n_merged_score_trials = 3
+seed = 20261128
+
+study_checkpoint_dir = "/home/dakeldani/runs/inkling2-abliteration/checkpoints"
+
+export_strategy = "MERGE"
+max_shard_size = "5GB"
+modified_model_type = "decensored"
