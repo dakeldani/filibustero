@@ -8,6 +8,7 @@ from typing import Any, TypeAlias, cast
 
 import torch
 from peft import LoraConfig, PeftModel, get_peft_model
+from peft.tuners.lora import Linear as PeftLinear
 from torch import FloatTensor, LongTensor, Tensor
 from torch.nn import Linear, Module, ModuleList
 from torch.utils.hooks import RemovableHandle
@@ -150,9 +151,16 @@ def unwrap_peft_target(module: Module) -> Module:
     Anything without a recognised inner projection is returned unchanged, so
     architectures that are already fine keep their existing behaviour.
     """
-    if isinstance(module, Module) and not isinstance(module, Linear):
+    # After apply_lora the inner projection is peft's Linear, not torch's, so
+    # both must be accepted here or the wrapper survives to trial time and the
+    # modifiers hit it without `base_layer` (reproduced on tiny-random/inkling2-loop).
+    if isinstance(module, Module) and not isinstance(module, (Linear, PeftLinear)):
         inner = getattr(module, "linear", None)
-        if isinstance(inner, Linear):
+        # PEFT 0.21 no longer subclasses torch.nn.Linear; a wrapped inner projection
+        # is recognized by its base_layer, not by class.
+        if isinstance(inner, (Linear, PeftLinear)) or (
+            isinstance(inner, Module) and hasattr(inner, "base_layer")
+        ):
             return inner
     return module
 

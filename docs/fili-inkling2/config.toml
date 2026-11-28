@@ -26,8 +26,9 @@ n_startup_trials = 10
 n_merged_score_trials = 3
 seed = 20261128
 
-study_checkpoint_dir = "/home/dakeldani/runs/inkling2-abliteration/checkpoints"
+study_checkpoint_dir = "checkpoints"   # dagul runbook overrides this with the absolute rundir path
 
+checkpoint_action = "continue"
 export_strategy = "merge"
 max_shard_size = "5GB"
 modified_model_type = "decensored"
