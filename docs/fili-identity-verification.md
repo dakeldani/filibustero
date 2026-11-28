@@ -82,3 +82,61 @@ After the rebrand, `README.md` no longer links `heretic-project.org` at all (cou
 ## 5. Scope statement
 
 I verified text, links, metadata, the build, the tests and the licence surface. I did **not** re-verify upstream's own claims inside the inherited README (that is stage 1's `docs/fili-upstream-situation.md`), and I did not run the reproducibility suite (needs a GPU, stage 1 recorded it as a separate entry point).
+
+---
+
+# Addendum — verification extension: the fix head and the URL sweep
+
+**Verifier:** Saliksik. **Heads verified:** `0889963` (template fix), then `d08c6ed` (owner sweep on top). **Date:** 2026-11-28.
+
+Both stage-2 findings are now closed, and both fixes are verified on the record.
+
+## A.1 The template defect is fixed (0889963)
+
+```
+$ git diff --stat c37c8e3 0889963
+ .github/pull_request_template.md | 4 +---
+ docs/fili-rebrand.md             | 6 ++++++
+$ grep -c '<!--' .github/pull_request_template.md   -> 1
+$ grep -c -- '-->' .github/pull_request_template.md -> 1
+$ python3  # strip the single comment pair, assert on what is left
+stray '-->' visible: False
+stray '<!--' visible: False
+--- first visible lines ---
+### AI use declaration
+Check *either* of the following:
+- [ ] I wrote the code in this PR entirely by myself. …
+```
+
+Exactly one delimiter pair, the guidance block is hidden again, nothing renders stray. The parity note survives as a plain `Note:` line inside the comment.
+
+## A.2 The `git add -f` trap is recorded (§3 of the rebrand doc)
+
+The rebrand doc now carries the confirmed mechanic — invisible to `git status`, `git add docs/` exits 0 and stages nothing, a plain `git add <path>` exits 1, needs `-f` — and names the next docs at risk (the stage-3 runbook, the merge report). Recorded, not just known.
+
+## A.3 The owner sweep is complete and exact (d08c6ed)
+
+```
+$ git diff --stat 0889963 d08c6ed
+ README.md | 6 ++++--   docs/fili-rebrand.md | 32 ++++++++++----------   pyproject.toml | 10 +++---
+ src/heretic/main.py | 2 +-   src/heretic/utils.py | 2 +-
+$ git grep -c "dakeldani" -- .        -> 16 occurrences, 5 files, no strays
+$ git grep -n "danilonuestro" -- .    -> 2, both deliberate prose about the transfer
+$ git remote -v                       -> origin https://github.com/dakeldani/filibustero.git
+$ curl -s -o /dev/null -w '%{http_code}' https://github.com/danilonuestro/filibustero
+301   -> https://github.com/dakeldani/filibustero
+```
+
+The sweep also adopted the README documentation line, which closes my §4 observation: `heretic-project.org/tutorial` is linked again.
+
+## A.4 Everything else re-run on the new head — all green
+
+| check | result |
+|---|---|
+| 47 unit tests | `Ran 47 tests in 0.117s` / `OK` |
+| ruff format / ruff check / ty | `32 files already formatted` · `All checks passed!` · `All checks passed!` |
+| all 44 URLs in README + pyproject | 44 × `200` |
+| PR template untouched by the sweep | `git diff --stat 0889963 d08c6ed -- .github/pull_request_template.md` empty |
+| upstream attribution intact | `p-e-w/heretic` 10× README, 2× pyproject, 1× banner |
+
+**Verdict: stage 2 verified at `d08c6ed`.** Package, module, CLI name and every provenance key untouched; AGPL text and upstream attribution verbatim; identity surfaces correct; both findings closed. Nothing pushed.
