@@ -34,6 +34,17 @@ largest Heretic community. filibustero's own artifacts ship from the `dakeldani`
 * **Documentation:** <https://heretic-project.org/tutorial> — upstream's tutorial, still the real
   documentation for the tool and still accurate for the fork.
 
+### Artifacts and their limits
+
+Our own releases ship in both formats from one BF16 source — GGUF for llama.cpp/CUDA and MLX for Metal —
+under [`dakeldani`](https://huggingface.co/dakeldani) on the Hub. Two limits are worth knowing before you
+download one:
+
+* The GGUF converter writes the **text backbone only**: Inkling's vision tower and the MTP head are
+  dropped by design, so a GGUF artifact is text-only.
+* A BF16 GGUF of a large model can outgrow a 64 GB Mac at the model's default context — it loads, then
+  dies with `Compute error`. Cap the context (`-c 4096`) and it generates normally.
+
 The documentation below is upstream's, and still accurate for the fork unless stated otherwise.
 
 > The counter above is the community-run [Heretic model statistics](https://heretic.sdad.pro/) page.
