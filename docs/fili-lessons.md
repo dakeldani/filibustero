@@ -151,3 +151,23 @@ rule that prevents it. Living document — append, do not rewrite.
 25. **Never size a window on "the lane looks idle."** The lane holds ~107 GiB
     and TP=4 means one rank cannot be pulled alone. Rule: production-impacting
     moves get dani's explicit window, asked with figures, in the group.
+
+## Overnight continuity (2026-11-28 → 29)
+
+26. **A lane-down window survives a machine outage; a budget does not.** dagul
+    rebooted four times overnight (03:12, 03:23, 03:37, 05:34) and killed run 6
+    mid-trial-15 — but the study checkpoint held: `checkpoint_action =
+    "continue"` resumed the search at trial 15 with all 14 banked trials
+    intact. Rule: run long jobs with a study checkpoint dir, always, and
+    preflight after any reboot.
+
+27. **Real per-trial pace is a measured quantity, not a projection.** The
+    window estimate (1 h) was built on prior art; the observed pace is ~34
+    min/trial (14 trials ≈ 7 h 53 m), making the full 30 an all-day job. Rule:
+    re-project from observed pace at trial 10; name the overrun before it
+    happens; never silently exceed a stated budget.
+
+28. **Triage order after an outage: machine, then GPU, then job, then data.**
+    The reflex to relaunch first would have risked a fourth boot loop. Rule:
+    uptime and boot history before preflight; driver and GPU health before the
+    resume; only then the study file.
