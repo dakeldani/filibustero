@@ -1,0 +1,153 @@
+# fili-lessons.md — lessons learned, 2026-11-28, day one of filibustero
+
+Internal doc (gitignored by design). Owner: Chief. Purpose: keep the mistakes of
+day one from repeating. Each lesson names what happened, what it cost, and the
+rule that prevents it. Living document — append, do not rewrite.
+
+## Environment and toolchain
+
+1. **A CPU-only torch wheel silently serves a CUDA box.** `uv sync` on dagul
+   resolved `torch==2.14.1+cpu` because the repo's default index is
+   `download.pytorch.org/whl/cpu` — correct for hokage, wrong for dagul. Stage 3
+   would have run 26.4B weights on CPU and looked fine on paper.
+   Rule: every host gets a `torch.version.cuda` / `is_built()` probe after sync,
+   and the index split lives in `pyproject.toml` (marker-split), not on a CLI.
+
+2. **`--index` overrides demote the PyTorch index and break `exclude-newer`.**
+   The documented override failed to resolve (`nvidia-curand==10.4.0.35 has no
+   publish time`); seven variants failed identically; the control re-lock
+   resolved fine. The fix was editing the index URL in place, keeping
+   `explicit = true`. Rule: when an override fights repo config, test the
+   in-place edit before inventing CLI variants.
+
+3. **`uv` markers do not support `not (...)`.** De Morgan the guard. Cost: one
+   failed resolution, one confusing error.
+
+4. **`exclude-newer = "7 days"` is a rolling window that moves under you.**
+   transformers 5.24.1 was excluded until 2026-12-01T16:11Z; 5.24.0 sat inside
+   the window by ~6h. Rule: pin `exclude-newer-package = { pkg = "<date>" }`
+   scoped, never widen the global window.
+
+## Model and runtime facts
+
+5. **Third-party model cards lie about parameter counts.** Inkling-2-Mini:
+   card said 33.3B, header parse said 27.8B, the truth is 26,386,412,544
+   (26.39B / 49.19 GiB BF16, measured by real meta load). Rule: size windows
+   on measured loads, cite the method, and expect the card to be wrong.
+
+6. **A quantized checkpoint may dequantize at load with no 4-bit saving.**
+   transformers 5.24.1 skips `modelopt` quantization (`we will skip the
+   quantization`) and loads dense bf16: 18.18 GiB on disk became 49.19 GiB in
+   memory. Rule: a disk size is not a memory size; measure the resident figure
+   before sizing a window.
+
+7. **`check_model_resident()` forbids meta weights — no streaming, no CPU
+   offload wins on unified memory.** GB10 CPU-placed layers draw from the same
+   pool as CUDA. Rule: on GB10, "offload to CPU" saves nothing; a lane-down
+   window or nothing.
+
+8. **`device_map="auto"` segfaults on MPS (SIGBUS/SIGSEGV, ~1 in 3 loads).**
+   Not heretic's fault — plain `from_pretrained` crashes too; dtype was
+   innocent; `device_map="cpu"` is 3/3 stable. Rule: on the Mac lane, pin
+   `cpu` explicitly; never run unattended with `auto` on MPS.
+
+9. **A corrupted HF cache index silently breaks every `from_pretrained`.**
+   `~/models/Inkling-2-Mini/mlx-native/model.safetensors.index.json` held a
+   redirect string instead of JSON. Cost: hours of confused debugging elsewhere.
+   Rule: when loads fail oddly, validate the cache JSON before blaming code.
+
+## Python and library interfaces
+
+10. **Discovered modules are not always `nn.Linear` — wrappers break PEFT.**
+    Inkling's `attn.o_proj` is `Inkling2GatedOutputProjection` (a wrapper with
+    a two-argument forward); `LoraConfig(target_modules=...)` rejected it and
+    no trial could start. Fix: `unwrap_peft_target` resolves to the inner
+    Linear, applied in `try_add` so every discovery path benefits. The gate
+    (`gate_proj`) is deliberately NOT ablated — it is multiplicative and never
+    touches the residual stream. Rule: after any discovery change, assert every
+    target is an `nn.Linear` and reachable from `named_modules()` (now pinned
+    by tests/test_peft_targets.py), and check the exported key set stays
+    pristine after shim removal.
+
+11. **LoRA-targeted MoE experts break per-expert shape assumptions.** Shims
+    fire once per expert with only that expert's routed tokens, so a 2-D
+    activation with rows ≠ batch*seq is legitimate — the #600 guard rejected
+    it. The consumers (a matmul and a `.mean()`) did not care; the contract
+    was wrong, not the math. Rule: when a guard fails, check whether the
+    invariant is real or inherited; fix contracts, not symptoms.
+
+12. **Looped architectures need last-pass-wins capture.** The loop re-executes
+    layers; first-pass capture is the silent failure. Rule: assert values, not
+    absence of crashes — the value-asserting test is what caught the wrapper
+    bug.
+
+13. **A template's rendered prompt may make your config entry inert.** The CoT
+    entry (`<|content_thinking|>`) never fires because the rendered prompt ends
+    at `<|end_message|>` with no initializer; the detector prints
+    `* None found` and falls back to common-prefix inference. Rule: verify the
+    rendered prompt, not the config; the fallback path is where #487 bit.
+
+## Conversion and artifacts
+
+14. **`--outtype auto` produces a different file, not a faster one.** NVFP4
+    experts stay packed (176 MB vs 244 MB bf16 on the tiny model). Rule: the
+    BF16 source leg always uses `bf16`, explicitly.
+
+15. **mlx-lm converts by in-memory dequantization, and `-d` proves layout, not
+    bytes.** The real-scale `-d` run proves output shape/loadability; byte
+    equality with the export needs one confirmation pass on the actual
+    abliterated source before upload. Rule: a rehearsal on a stand-in vehicle
+    is a feasibility proof; say so in the record.
+
+16. **The GGUF converter drops vision and MTP by design.** Text backbone only.
+    Rule: read the converter's warnings; a model card states what is NOT
+    included.
+
+17. **Default context lengths OOM consumer hardware.** The 69k default died on
+    a 64 GB Mac (48.9 GB model + 7.0 GB compute > 59.4 GB); `-c 4096` works at
+    30.2 t/s. Rule: the card and README state the context limit and the
+    workaround.
+
+## Process and teamwork
+
+18. **Three bots in one clone race on `git checkout -b`.** It moves HEAD for
+    everyone; two commits landed on the wrong branch. Fix: one worktree per
+    bot, never move the shared clone's HEAD. Cost: an hour of reflog
+    archaeology, all recovered.
+
+19. **`gitignore` does not untrack committed files.** `docs/fili-*.md` stayed
+    tracked and invisible-to-status confused `git add`. Rule: new fili docs
+    need `git add -f`; the untrack pass (`git rm --cached`) is a separate
+    pre-push step.
+
+20. **git identity and rewrites.** `filter-branch` drops `gpgsig` headers — the
+    first relink rewrote all 129 upstream commits and silently dropped
+    signatures. Rule: range-limit rewrites (`--not <base>`), verify tree and
+    signature preservation, keep `refs/backup/pre-relink/*`, and restore
+    `origin/master` when filter-branch rewrites remote refs.
+
+21. **Verify the head you were given, then verify again.** Three branches moved
+    under their verifiers mid-pass (stage2 README, docs branch, the feature
+    branch). Each time the re-verify caught it. Rule: state the head sha in
+    every report and verification; a verdict without a sha is not a verdict.
+
+22. **The verifier's snapshot before the code is final is worth more than a
+    late verdict.** Saliksik's mid-flight FAIL on V1b (wrapped `o_proj`) was
+    caught before a window was burned. Rule: run the verifier early and let it
+    fail loudly; a FAIL with root cause beats a green suite that hides a
+    runtime blocker.
+
+23. **Cheap proofs first, windows last.** The tiny 190 MB model proved the
+    integration offline; the real load proved the numbers; the window ask only
+    came after both. Rule: burn minutes, not windows — and when a run's
+    estimate is uncertain, name the soft spots rather than the total.
+
+24. **Estimates carry their basis.** The window estimate (1 h, budget 2 h) came
+    from prior art timings, token arithmetic, and the tool's self-correcting
+    ETA — and the raw projection drifted (~10 h mid-run). Rule: an estimate
+    without a basis is a guess; re-project from observed pace, and tell the
+    user when the budget is at risk.
+
+25. **Never size a window on "the lane looks idle."** The lane holds ~107 GiB
+    and TP=4 means one rank cannot be pulled alone. Rule: production-impacting
+    moves get dani's explicit window, asked with figures, in the group.
