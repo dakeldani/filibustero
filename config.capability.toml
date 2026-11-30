@@ -1,0 +1,26 @@
+# Capability measurement config — bars 3-4 of docs/fili-inkling-support.md §5.
+# Used with --evaluate-model <dir> to score a model's capability WITHOUT
+# optimization: base first (--evaluate-model pointing at the base itself),
+# then the exported model. The delta between the two runs is the retention
+# number the bars judge.
+#
+# Scorers are BenchmarkScore instances with optimization = "none" (computed,
+# not optimized), distinguished by instance_name; their settings live under
+# [scorer.<ClassName>_<instance_name>] per config.py:114.
+#
+# Batch size auto-probes; runs need ~49 GiB free on dagul.
+
+scorers = [
+    { plugin = "heretic.scorers.benchmark_score.BenchmarkScore", optimization = "none", instance_name = "piqa" },
+    { plugin = "heretic.scorers.benchmark_score.BenchmarkScore", optimization = "none", instance_name = "gsm8k" },
+]
+
+[scorer.BenchmarkScore_piqa]
+score_name = "PIQA acc_norm"
+task = "piqa"
+metric = "acc_norm,none"
+
+[scorer.BenchmarkScore_gsm8k]
+score_name = "GSM8K exact_match"
+task = "gsm8k"
+metric = "exact_match,strict-match"

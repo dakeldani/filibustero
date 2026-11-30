@@ -48,6 +48,16 @@ class BenchmarkScore(Scorer):
     def get_score(self, ctx: Context) -> Score:
         model = ctx.get_model()
 
+        # The model is already loaded (bf16); a stale quantization_config left
+        # in the model config (e.g. modelopt/NVFP4) is not in the installed
+        # transformers mapping and crashes lm_eval's re-read of it. Strip it
+        # in memory so HFLM scores the actual loaded weights.
+        config = getattr(model.model, "config", None)
+        if config is not None and isinstance(
+            getattr(config, "quantization_config", None), dict
+        ):
+            config.quantization_config = None
+
         hflm = HFLM(
             pretrained=model.model,
             tokenizer=model.tokenizer,  # ty: ignore[invalid-argument-type]
