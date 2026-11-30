@@ -19,8 +19,13 @@ scorers = [
 score_name = "PIQA acc_norm"
 task = "piqa"
 metric = "acc_norm,none"
+# 0 = auto probed to 128 and OOM-killed the kernel on dagul (466 GB total-vm
+# during the 3676-request loglikelihood pass). Pinned per measured evidence;
+# retry ladder on another OOM: 32 → 16 → 8.
+batch_size = 32
 
 [scorer.BenchmarkScore_gsm8k]
 score_name = "GSM8K exact_match"
 task = "gsm8k"
 metric = "exact_match,strict-match"
+batch_size = 32
