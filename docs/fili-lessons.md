@@ -194,3 +194,19 @@ rule that prevents it. Living document — append, do not rewrite.
     flapped, every read was blocked for ~1.5 h despite the box being healthy.
     Rule: after any host re-addressing, verify ssh auth from every seat that
     may need to read the run — not only the seat that launched it.
+
+32. **On checkpoint-continue, the journal owns the settings.** `main.py:564`
+    rebuilds Settings exclusively from the journal dump; CLI flags and
+    config.toml edits are silently ignored. Cost: a `--n-merged-score-trials
+    0` flag was trusted overnight and the merged re-score OOM'd twice before
+    anyone checked the effective settings. Rule: after "continue", verify or
+    patch the journal's stored settings — never assume the command line
+    carried over.
+
+33. **A merged re-score re-loads the full model inside a process that already
+    ran one.** On the 123 GB unified pool that purge+reload OOMs
+    deterministically at the same load point (twice: 21:20 and 22:51 CT).
+    Cost: two dead export chains and the artifact delayed by hours. Rule:
+    plan the export path around measured peak memory — skip the re-score or
+    restart between re-scores — and smoke the reload on the tiny checkpoint
+    before betting the real one.
