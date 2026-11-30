@@ -106,3 +106,21 @@ Verdict vs §5 bars:
   tiny checkpoint loads and ablates end-to-end (stage 3 feature work)
 
 PASS/FAIL: PASS (refusals and KL bars met; PIQA/GSM8K unmeasured — flag bar 3/4)
+
+## Stage-3 capability legs — 2026-11-30 (bars 3-4, NOT MEASURED)
+
+- Config: /home/dsh/dev/filibustero/config.capability.toml (2x BenchmarkScore,
+  optimization=none, instance_name piqa + gsm8k), copied to dagul.
+- Scorer fix (4f19aaf): strip stale config.quantization_config (modelopt/NVFP4,
+  not in installed transformers) before lm_eval HFLM re-read — without it every
+  BenchmarkScore leg crashes before scoring.
+- BASE leg (pid 1418712, /home/dakeldani/runs/inkling2-abliteration/capability-base.log):
+  model loaded (1115/1115), batch auto-probed to 128 (69 tok/s), scorers loaded
+  (piqa, gsm8k), 3676 PIQA loglikelihood requests started.
+- OOM-killed 06:26:00 CT (kernel: "Out of memory: Killed process 1418713 (heretic)
+  total-vm:466928640kB, anon-rss:0kB, file-rss:28516kB, shmem-rss:0kB", same class as
+  the earlier merged re-score death at ~396 GB). free -g after: 119 GiB available.
+- EXPORTED leg: not started (stop on memory death, per delegation).
+- Bar 3 (PIQA): NOT MEASURED — base leg OOM-killed at loglikelihood phase.
+- Bar 4 (GSM8K): NOT MEASURED — base leg OOM-killed before GSM8K ran.
+- Lane state: clean (no heretic processes); config and fix on dagul; lane clear.
