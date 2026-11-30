@@ -1,7 +1,8 @@
 # fili-lessons.md — lessons learned, 2026-11-28, day one of filibustero
 
-Internal doc (gitignored by design). Owner: Chief. Purpose: keep the mistakes of
-day one from repeating. Each lesson names what happened, what it cost, and the
+Internal doc (gitignored by design). Owner: Manunulat (group-Chief; duty
+transferred from Chief, 2026-11-29, per dani's coordination re-org). Purpose:
+keep the mistakes of day one from repeating. Each lesson names what happened, what it cost, and the
 rule that prevents it. Living document — append, do not rewrite.
 
 ## Environment and toolchain
@@ -171,3 +172,25 @@ rule that prevents it. Living document — append, do not rewrite.
     The reflex to relaunch first would have risked a fourth boot loop. Rule:
     uptime and boot history before preflight; driver and GPU health before the
     resume; only then the study file.
+
+## The night the LAN re-addressed (2026-11-29 → 30)
+
+29. **Detach long jobs from the session that launches them.** The run died at
+    00:26Z mid merged-re-score (no traceback in the log) while the LAN was
+    re-addressing — the signature of the launching shell getting cut. Cost:
+    9 h of search survived in the journal, but the merge/export chain was
+    lost and the artifact is delayed by hours. Rule: every long run starts
+    under `nohup`/`setsid`, never as a child of an interactive ssh session.
+
+30. **Pick the export trial from the journal against the bars, not by front
+    position.** The launch script had `--trial-index 0`; Pareto index 0 is
+    log trial 13 — 0 refusals but KL 12.72 live / 13.98 merged, over the
+    pre-registered KL ≤ 0.5 bar. Index 1 (log trial 4: 1/100, KL 0.0505)
+    passes. Rule: compute the front from the study journal and check each
+    candidate against the registered bars before any resume command runs.
+
+31. **Authorize infra keys on run hosts before they are needed.** The tofu
+    container's key was never in dagul's `authorized_keys`, so when DNS
+    flapped, every read was blocked for ~1.5 h despite the box being healthy.
+    Rule: after any host re-addressing, verify ssh auth from every seat that
+    may need to read the run — not only the seat that launched it.
