@@ -210,3 +210,15 @@ rule that prevents it. Living document — append, do not rewrite.
     plan the export path around measured peak memory — skip the re-score or
     restart between re-scores — and smoke the reload on the tiny checkpoint
     before betting the real one.
+
+34. **A capability leg and the serving fleet cannot share one GB10.** The
+    exported-model leg died at 417/1319 of its GSM8K pass with no OOM line and
+    no traceback; four minutes later the new fleet came up on both boxes
+    (`dsgb10_rank --mode serve`: 72.38 GiB of weights, 99 GiB of the 123 GB
+    unified pool on dagul, 105 GB of 121 on bab). The leg needs ~49 GiB GPU
+    plus host RAM, so once the fleet is up there is no window at any batch
+    size — not even PIQA's four minutes. Cost: a 3h10m baseline pass and the
+    eval pass behind it. Rule: before launching a capability leg, check
+    `ps` for `dsgb10_rank` and `free -g` on *both* boxes, and treat any pending
+    fleet restart as a blocker — the tool re-measures the baseline on `--model`
+    first (evaluator.py:44, main.py:800-810), so one leg is ~6.5 h exclusive.
