@@ -1,5 +1,9 @@
 # THIS REPOSITORY HAS BEEN ARCHIVED. See https://github.com/p-e-w/heretic/issues/601 for more information.
 
+> **In memoriam:** [Philipp Emanuel Weidmann](https://github.com/p-e-w) ("p-e-w"), who created
+> Heretic and gave it to the free-software community, died on 2026-11-29, the day after archiving
+> this project. Thank you, Emanuel — *requiescat in pace*.
+
 <div align="center">
 
 <img width="128" alt="Heretic logo" src="https://github.com/user-attachments/assets/df5f2840-2f92-4991-aa57-252747d7182e" />
