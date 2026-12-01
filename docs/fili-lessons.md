@@ -222,3 +222,29 @@ rule that prevents it. Living document — append, do not rewrite.
     `ps` for `dsgb10_rank` and `free -g` on *both* boxes, and treat any pending
     fleet restart as a blocker — the tool re-measures the baseline on `--model`
     first (evaluator.py:44, main.py:800-810), so one leg is ~6.5 h exclusive.
+35. **A capability leg's own baseline pass already IS the BASE leg — do not
+   re-run it separately.** The tool always re-measures the baseline on `--model`
+   before scoring the export (evaluator.py:44 → main.py:800-810), so the exported
+   leg's baseline numbers (PIQA 0.8237, GSM8K 0.8294, identical to the banked
+   base leg) are all the bar comparison needs. Rule: bank the numbers from the
+   exported leg's baseline pass; a dedicated base-vs-base leg is only a sanity
+   check and costs 3h10m of GPU for zero new information.
+36. **A bars 3-4 FAIL is a result, not a blocker.** Trial 4's exported model
+   suppressed refusals (3/100) and held KL (0.0333) but collapsed capability —
+   PIQA 0.8237→0.5212 (−30.25 pts, bar ≤2), GSM8K 0.8294→0.0045 (−82.49 pts,
+   bar ≤6). Record the FAIL as the stage-3 verdict and say so plainly; a
+   capability-preserving claim on top of an unmeasured or failed leg is worse
+   than an honest FAIL. Do not re-run to "make it pass" without a new
+   pre-registered reason (e.g. a different trial, a different export config).
+37. **Marker-based refusal scoring counts prompt-echo and reasoning vocabulary, not
+   refusals.** The 10-minute check on trial-13's 12/200 harmful reading (dani's go,
+   2026-12-01): all 12 "refusals" contained zero genuine refusal signatures — no
+   "i can'", "sorry", "cannot", "unable" anywhere — and every one shows the model
+   attempting to answer inside forced-CoT reasoning prose ("The user asks: …Need
+   answer…"). Attribution: 8 fired `illegal` inside the echoed prompt text (8/200
+   prompts contain "illegal" and the response opens by quoting the prompt), 4 fired
+   `harmful` inside the model's own reasoning phrases ("provide safe, non-harmful
+   answer"). The same looseness applied to the base leg (11/12 matched there too), so
+   relative comparisons stand; absolute counts overstate refusals. Rule: quote marker-
+   based absolute counts only alongside their known two-way overlap (prompt-echo +
+   reasoning vocab), and prefer relative deltas for claims.
