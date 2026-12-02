@@ -1,4 +1,8 @@
-# fili — stage-3 take-4 pre-registration (clean slate, DRAFT pending dani's sign-off)
+# fili — stage-3 take-4 pre-registration (clean slate, ACTIVE)
+
+**Status: ACTIVE** — approved as drafted by dani, 2026-12-02 ~03:15Z (autonomous-run
+authorization; the raw-text objective band ≥ −0.05 nats/token and the wikitext-103-raw
+slice approved per Manunulat's recommendation). The cycle runs end to end on dagul.
 
 Prepared by Saliksik, 2026-12-02, per Manunulat's brief after dani's pivot (no trial-27
 deviation; the whole cycle reruns with a raw-text objective added). Nothing here runs until
@@ -23,7 +27,7 @@ rerun the cycle from scratch.
 1. Refusals (KeywordRate, `mlabonne/harmful_behaviors` test[:100]) — minimize.
 2. KL divergence — minimize.
 
-**New (raw-text, DRAFT proposal):**
+**ACTIVE:**
 
 3. **Raw-text loglikelihood retention** — minimize.
    - **Metric:** mean per-token loglikelihood **delta** (modified − base) on a fixed
@@ -35,7 +39,8 @@ rerun the cycle from scratch.
    - **Mechanics (implementation is Himagsik's):** a new scorer plugin; the base model's
      per-token LLs are computed once at the baseline eval pass and stored in the study dir;
      each trial's score = mean per-token LL delta against that stored baseline.
-   - **Acceptance band (DRAFT, engineering judgement — needs dani's word):** per-token LL
+   - **Acceptance band (approved as drafted, 2026-12-02 ~03:15Z — engineering judgement):**
+     per-token LL
      delta ≥ **−0.05 nats/token** (≈ perplexity inflation ≤ ~5%). Rationale: the observed
      capability tolls came from raw-text drift nobody bounded; a 5% ppl-inflation band is
      tight enough to be meaningful at PIQA scale while giving the optimizer a continuous,
