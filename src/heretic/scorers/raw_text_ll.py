@@ -106,7 +106,7 @@ def _doc_token_lls(
         pad_id = tokenizer.eos_token_id
 
     for text in texts:
-        ids = tokenizer(text, return_tensors="pt", return_token_type_ids=False).input_ids.to(device)
+        ids = tokenizer(text, return_tensors="pt", return_token_type_ids=False)["input_ids"].to(device)
         # Guard against pathological empty-tokenization: skip documents with <2 tokens
         # (shifted prediction needs at least one predicted token).
         if ids.shape[1] < 2:
