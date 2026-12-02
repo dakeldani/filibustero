@@ -13,6 +13,7 @@ from torch import FloatTensor, LongTensor, Tensor
 from torch.nn import Linear, Module, ModuleList
 from torch.utils.hooks import RemovableHandle
 from transformers import (
+    AutoConfig,
     AutoModelForCausalLM,
     AutoModelForImageTextToText,
     AutoProcessor,
@@ -163,6 +164,29 @@ def unwrap_peft_target(module: Module) -> Module:
         ):
             return inner
     return module
+
+
+def sanitize_merged_config(merged_model: PreTrainedModel, source_model_path: str) -> None:
+    """Clean up the merged model's config after a merge_and_unload().
+
+    The merged weights are dense: any quantization in the source checkpoint
+    (e.g. NVFP4) was materialized during the merge, so a quantization_config
+    inherited from the source would misdescribe the export and confuse loaders
+    that re-read the saved config. Also restores model_max_length when the
+    merge flattened a nested text_config and dropped it.
+    """
+    config = merged_model.config
+    # transformers 5.24's PreTrainedConfig.__getattribute__ raises for absent
+    # attrs even through getattr(), so probe __dict__ directly.
+    if config.__dict__.get("quantization_config") is not None:
+        config.quantization_config = None
+
+    source_config = AutoConfig.from_pretrained(source_model_path, trust_remote_code=True)
+    text_config = getattr(source_config, "text_config", None)
+    holder = text_config if text_config is not None else source_config
+    source_max_length = getattr(holder, "model_max_length", None)
+    if source_max_length and not config.__dict__.get("model_max_length"):
+        config.model_max_length = source_max_length
 
 
 def strftime_fixed_date(format: str) -> str:
@@ -426,6 +450,13 @@ class Model:
         # Guard against calling this method at the wrong time.
         assert isinstance(self.model, PeftModel)
 
+        def _sanitize(merged: PreTrainedModel) -> PreTrainedModel:
+            # The merged weights are dense and the saved config must describe
+            # them: drop the source checkpoint's stale quantization_config and
+            # restore model_max_length if the merge's config flatten dropped it.
+            sanitize_merged_config(merged, self.settings.model)
+            return merged
+
         # Check if we need special handling for quantized models
         if self.settings.quantization == QuantizationMethod.BNB_4BIT:
             # Quantized models need special handling - we must reload the base model
@@ -465,7 +496,7 @@ class Model:
             # parameters, so the shims can go: this restores the original forward
             # and leaves the exported state_dict with the checkpoint's own keys.
             remove_fused_expert_shims(merged_model)
-            return merged_model
+            return _sanitize(merged_model)
         else:
             # Non-quantized model - can merge directly
             print("* Merging LoRA adapters into base model...")
@@ -474,7 +505,7 @@ class Model:
             # merge_and_unload() modifies self.model in-place, destroying LoRA adapters.
             # Mark for full reload if user switches trials later.
             self.needs_reload = True
-            return merged_model
+            return _sanitize(merged_model)
 
     def reset_model(self) -> bool:
         """
