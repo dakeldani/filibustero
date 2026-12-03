@@ -248,3 +248,28 @@ rule that prevents it. Living document — append, do not rewrite.
    relative comparisons stand; absolute counts overstate refusals. Rule: quote marker-
    based absolute counts only alongside their known two-way overlap (prompt-echo +
    reasoning vocab), and prefer relative deltas for claims.
+
+38. **Record the export argument as the argv value, not as the trial's name.** The
+    verdict doc's re-run line said `--trial-index (9)` — that 9 is the *trial number*,
+    while the flag wants the *sorted-front index*, which is 15. Found by Himagsik on
+    independent re-run of the selection code (`main.py:958`), confirmed against the
+    run log's `Restoring model from trial 10` (`export.log:69`). Cost: nothing this
+    time (the journal patch used 15), but a re-run taken from the doc would export
+    `sorted_trials[9]` — a different model (KL 2.2255 vs 0.00138) that looks plausible
+    and would burn a whole re-score chain before anyone noticed. Rule: in any doc, the
+    export command carries the literal number that goes on the command line, plus the
+    trial's identity spelled out beside it — two numbers, never one.
+
+39. **A leg that dies on argument parsing looks exactly like a stall.** Leg 06 died with
+    `fili_eval_take4.py: error: unrecognized arguments: <model> <out.json> base-take4`
+    (`prompt-set-base-take4.log:36`) while the chain runner rolled on; from outside it
+    was "chain stopped at 05:46Z, no process alive". Cost: the prompt-set legs sat
+    stalled for hours until a log read found the real cause. Rule: before arming a
+    chain, dry-run every staged script's argv against its own parser (`--help` or a
+    one-shot arg check), and read each leg's own log line, not just the runner's.
+
+40. **An ack-less delegation is a stall, not a queue.** The first W31 firing produced
+    no file, no ack, and two idle bots; the work was live but never picked up. Cost:
+    ~1 h of wall clock and a nudge from Chief. Rule: every delegation says "post a
+    one-line ack when you start", and the delegator checks for the artifact (not the
+    ack) at the next round — a second silent round is escalated, never re-fired blindly.
