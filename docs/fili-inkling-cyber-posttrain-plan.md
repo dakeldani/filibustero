@@ -132,10 +132,10 @@ Format per step: **command → expected output → artifact → failure branch.*
 
 ### P1 — scripts + naming probe
 
-- **P1.0 copy from tofu** (no push): `scp` this doc into `$REPO/docs/`; extract Appendix A/B listings verbatim to `$REPO/docs/fili-cyber-lora-sft.py` and `$REPO/docs/fili-cyber-dpo.py`; `python3 -m py_compile` both → expected clean; record sha256 in `p1-scripts/receipt.json`.
+- **P1.0 copy from tofu** (no push): `scp` this doc into `$REPO/docs/`; extract each listing as the lines **between** the opening `python` fence under its heading and the next closing fence (the closing fence is not code — including it is a SyntaxError) to `$REPO/docs/fili-cyber-lora-sft.py` and `$REPO/docs/fili-cyber-dpo.py`; `python3 -m py_compile` both → expected clean; record sha256 in `p1-scripts/receipt.json`. Reference hashes from the review extraction (trailing newline included): A `2aec9083a9ee6b34083ecfe5c6598a3e6be19f1051f347b1ca22bf4b135b6aed`, B `375aade04234b5339169d788d6acbbaa9a34f675cd2161c2b80265bf36823363`; a mismatch means the listing changed — recompile and note it, never chase the hash.
 - **P1.1 tiny-vehicle validation (the trainer's first contact).** `$VENV/bin/python $REPO/docs/fili-cyber-lora-sft.py --model tiny-random/inkling2-loop --corpus <8-row smoke corpus> --out $RUN_DIR/p1-scripts/tiny --smoke --accum 2 --seq 512` → expected `SFT_SMOKE_OK`. Then `--merge` → expected `MERGE_OK`; then load the merged tiny tree and confirm the fused key set is unchanged (`w2_weight` still 3-D). Artifact `p1-scripts/tiny/receipt.json`. Failure: traceback → fix only from the traceback, one hypothesis; two identical → stop.
 - **P1.2 module-name probe** (proves the target rule and the shim route, no training):
-  `$VENV/bin/python -c "import json,torch;from transformers import AutoModelForMultimodalLM as M;m=M.from_pretrained('$CAND',dtype=torch.bfloat16);print(json.dumps(sorted({n.split('.')[-1] for n,_ in m.named_modules()})))" | tee $RUN_DIR/p1-scripts/module-names.txt`
+  `$VENV/bin/python -c "import json,torch;from transformers import AutoModelForMultimodalLM as M;m=M.from_pretrained('$CAND',dtype=torch.bfloat16);names=[n for n,_ in m.named_modules()];print(json.dumps({'leaves':sorted({n.split('.')[-1] for n in names}),'band':[n for n in names if '.layers.1.' in n or '.layers.16.' in n]}))" | tee $RUN_DIR/p1-scripts/module-names.txt`
   → expected JSON includes the q/k/v/MLP leaf names; record whether expert leaves appear **only after shims**. **Rule: §5 target modules come from this file; never invent one.**
 - **P1.3 [DELTA] shim route probe.** With the shims installed, confirm the expert down-projection is a wrappable module and that removal restores the pristine key set — reuse `tests/test_fused_experts.py` as the offline oracle (`HF_HUB_OFFLINE=1`). Artifact `p1-scripts/shim-probe.txt`. Failure: key drift → route (b), recorded deviation.
 
@@ -159,7 +159,7 @@ Format per step: **command → expected output → artifact → failure branch.*
 
 ### P5 — repair pass (only if P4 FAIL)
 
-- **P5.1** one ARA run, trial-9 band fixed (§1 trigger), export to `$RUN_DIR/p5-repair/merged`; command shape = the take-4 export script with `--trial-index`-equivalent band pinned. Expected a new merged tree; receipt records the band.
+- **P5.1** one ARA run with the trial-9 band **fixed**, on the post-trained tree, exported to `$RUN_DIR/p5-repair/merged`. Mechanism: the band is *not* a CLI knob (`ModifierConfig` carries only `plugin`/`instance_name`), it is the parameters of the study trial, so the repair re-runs the take-4 study with `--trial-index 15` against `$RUN_DIR/p3-sft/merged` — the same call shape that produced the candidate (`dagul:.../03-export.sh`), pointed at the new weights. **Assert from the log before training:** `preserve_good_behavior_weight 0.8241469553365744`, `steer_bad_behavior_weight 0.0018060805082335508`, `overcorrect_relative_weight 0.6839998669804582`, `neighbor_count 10`, `start_layer_index 1`, `end_layer_index 17`; any other value → STOP. Expected a new merged tree + receipt recording the band verbatim.
 - **P5.2** re-run P4.1/P4.2 against the repaired tree. Still failing → stop and ask (no third pass without a decision).
 
 ### P6 — pass 2: DPO with the pass-1 snapshot as reference
@@ -184,9 +184,9 @@ Format per step: **command → expected output → artifact → failure branch.*
 
 ### 5.1 What is trainable vs frozen (both passes) **[DELTA]**
 
-- **Frozen:** `model.llm.layers.{1..16}.attn.wo_ud.weight` — the attention half of the edit (16 tensors, 113 M). **Default per research §2a; `--freeze-all-32` is the recorded alternative.**
-- **Trainable:** LoRA adapters only; experts trainable in the default (the delta's expert banks are *inside* the trained function, not protected).
-- **Target-module rule:** leaf names printed in P1.2, excluding `wo_ud` entirely (all layers — subsumes the 1–16 freeze and is the Appendix A default). Absent leaf → not targeted.
+- **Frozen:** the 16 attention writers — checkpoint keys `model.llm.layers.{1..16}.attn.wo_ud.weight`, loaded as `model.language_model.layers.{1..16}.self_attn.o_proj` (wrapper) → inner `.linear`, the tensor the edit touched (16 tensors, 113 M). **Default per research §2a; `--freeze-all-32` is the recorded alternative.** Appendix A resolves these by name at runtime and STOPs unless exactly 16 resolve.
+- **Trainable:** LoRA adapters only; experts trainable in the default (the delta's expert banks are *inside* the trained function, not protected) — **but only their down half**: after the shims each expert's `gate_up_proj` is a bare `nn.Parameter`, so PEFT wraps `down_proj` and cannot wrap `gate_up_proj` (`src/heretic/fused_experts.py:36-66`). Say "expert down-projections trainable" in receipts, not "experts trainable".
+- **Target-module rule:** leaf names printed in P1.2, excluding `o_proj` entirely (all layers — subsumes the 1–16 freeze and is the Appendix A default). Absent leaf → not targeted. Appendix A STOPs on an empty target set or on any target containing `o_proj`.
 - **Wrapper caveat:** the gated `o_proj` wrapper resolves to its inner linear via `unwrap_peft_target`; expert banks need the shim route (P1.3) or they are not targets. Record the resolved module list.
 - **Why this is the honest default:** freezing all 32 removes 21% of parameters from the learning signal — cheap in bookkeeping, expensive in capacity; freezing `wo_ud` keeps the attention writer pristine while letting the MoE adapt. Which of the two actually works is **unmeasured** (research §6).
 
@@ -216,7 +216,7 @@ Format per step: **command → expected output → artifact → failure branch.*
 | pairs | deterministic rule; `<10` → label smoke-class |
 | cadence | every 50 steps; same resume mechanics |
 
-**Resumability (both passes):** `state.json` holds step, epoch, optimizer state, seed, corpus sha256; `--resume` refuses on changed corpus. A cut costs one step.
+**Resumability (pass 1 only):** `state.json` holds step, epoch, val loss, seed, corpus sha256; `--resume` refuses on changed corpus. A cut costs one step. **Pass 2 (Appendix B) has no `--resume`** — a cut restarts it from the pass-1 adapter (≤1 epoch, 50-step cadence); a known simplification, recorded, not silent.
 
 ---
 
@@ -290,14 +290,21 @@ Purpose: plain-torch LoRA SFT with the attention writers frozen and an optional 
 ```python
 #!/usr/bin/env python3
 # fili-cyber-lora-sft.py — Saliksik plan Appendix A (UNRUN at time of writing).
-import argparse, hashlib, json, math, os, random, shutil, sys, time
+import argparse, hashlib, json, math, os, random, re, shutil, sys, time
 import torch, torch.nn.functional as F
 from transformers import AutoModelForMultimodalLM, AutoProcessor
 from peft import LoraConfig, get_peft_model
 
-# [DELTA] our edit's attention half: layers 1..16 (end index exclusive in the run)
-FROZEN_SITES = [f"model.llm.layers.{i}.attn.wo_ud" for i in range(1, 17)]
-DEFAULT_TARGETS = ["wq", "wk", "wv", "gate_proj", "up_proj", "down_proj"]  # verify vs P1.2
+# [DELTA] our edit's attention half: layers 1..16 (end index exclusive in the run).
+# These are CHECKPOINT keys, not module names. On load transformers renames them:
+#   model.llm.layers.N.attn.wo_ud.weight -> model.language_model.layers.N.self_attn.o_proj
+# (`conversion_mapping.py`: `model.llm.` -> `model.language_model.`, `attn.wo_ud` ->
+# `self_attn.o_proj`; heretic's Model.get_layers() returns `model.language_model.layers`).
+# The wrapper's inner `.linear` is the tensor the edit touched, so resolve at runtime.
+BAND_LAYERS = tuple(range(1, 17))
+SITE_RE = re.compile(r"(?:^|\.)layers\.(\d+)\.self_attn\.o_proj$")
+# [DELTA] vendor leaf names are wq_du/wk_dv/wv_dv; loaded module names are these.
+DEFAULT_TARGETS = ["q_proj", "k_proj", "v_proj", "gate_proj", "up_proj", "down_proj"]  # confirm in P1.2
 
 def row_messages(row):
     return row["messages"] if "messages" in row else [{"role": "user", "content": row["prompt"]}]
@@ -321,16 +328,37 @@ def install_shims(model):
     print(f"SHIMS installed={n}")
     return remove_fused_expert_shims
 
+def unwrap_site(mod):
+    """The wrapper's inner projection is the residual writer; PEFT's Linear also has .weight."""
+    inner = getattr(mod, "linear", None)
+    return inner if inner is not None and hasattr(inner, "weight") else mod
+
+def resolve_sites(model):
+    """Map the band's writer sites onto loaded modules; STOP unless the band is exactly 1..16.
+
+    Prefix-agnostic: works before and after get_peft_model (which adds `base_model.model.`).
+    """
+    sites = {}
+    for n, mod in model.named_modules():
+        m = SITE_RE.search(n)
+        if not m: continue
+        layer = int(m.group(1))
+        if layer in BAND_LAYERS:
+            if layer in sites: sys.exit(f"STOP: duplicate writer site at layer {layer}")
+            sites[layer] = unwrap_site(mod)
+    missing = [i for i in BAND_LAYERS if i not in sites]
+    if missing: sys.exit(f"STOP: writer sites not found for layers {missing} (found {sorted(sites)})")
+    if len(sites) != 16: sys.exit(f"STOP: expected 16 writer sites, found {len(sites)}")
+    return {f"L{i}.attn.o_proj": sites[i] for i in sorted(sites)}
+
 def site_hooks(model):
     cache, handles = {}, []
     def mk(name):
         def fn(_m, _i, out):
             cache[name] = (out[0] if isinstance(out, tuple) else out).detach().float()
         return fn
-    for n, mod in model.named_modules():
-        if n in FROZEN_SITES: handles.append(mod.register_forward_hook(mk(n)))
-    missing = [s for s in FROZEN_SITES if s not in dict(model.named_modules())]
-    if missing: sys.exit(f"STOP: sites not found: {missing}")
+    for name, mod in resolve_sites(model).items():
+        handles.append(mod.register_forward_hook(mk(name)))
     return cache, handles
 
 def encode(proc, messages, max_len):
@@ -362,6 +390,18 @@ def mean_loss(model, proc, rows, device, seq, n=32):
         tot += float(model(**{k: v.to(device) for k, v in ids.items()}, labels=labels.to(device)).loss)
     model.train(); return tot / max(1, len(rows[:n]))
 
+def validate_launch(a):
+    """Guards that must fire before any model load. Each one is a STOP, never a warning."""
+    targets = [t.strip() for t in (a.target_modules or "").split(",") if t.strip()]
+    if not targets: sys.exit("STOP: empty target set (--target-modules)")
+    bad = [t for t in targets if "o_proj" in t or t in ("wo_ud", "attn.wo_ud")]
+    if bad: sys.exit(f"STOP: target set includes the frozen writer: {bad}")
+    if a.freeze_all_32 and a.no_shims:
+        sys.exit("STOP: --freeze-all-32 needs shims; --no-shims leaves no expert targets")
+    if a.repair:
+        sys.exit("STOP: --repair is not implemented in Appendix A; P5.1 runs the repair via the heretic study")
+    return targets
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model"); ap.add_argument("--adapter"); ap.add_argument("--corpus")
@@ -380,13 +420,14 @@ def main():
     ap.add_argument("--timing", type=int, default=0)
     ap.add_argument("--student"); ap.add_argument("--base"); ap.add_argument("--capture")
     a = ap.parse_args()
+    targets = validate_launch(a)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     os.makedirs(a.out, exist_ok=True); t0 = time.time()
 
     if a.merge:
         model, proc = load(a.model, device)
         if not a.no_shims: install_shims(model)
-        model = get_peft_model(model, LoraConfig(target_modules=a.target_modules.split(",")))
+        model = get_peft_model(model, LoraConfig(target_modules=targets))
         model.load_adapter(a.adapter, adapter_name="policy"); model.set_adapter("policy")
         model = model.merge_and_unload()
         if not a.no_shims:
@@ -418,7 +459,15 @@ def main():
     if not a.no_shims: install_shims(model)
     for _, p in model.named_parameters(): p.requires_grad = False
     model = get_peft_model(model, LoraConfig(r=a.lora_r, lora_alpha=a.lora_alpha,
-              lora_dropout=a.lora_dropout, target_modules=a.target_modules.split(","), bias="none"))
+              lora_dropout=a.lora_dropout, target_modules=targets, bias="none"))
+    if a.freeze_all_32:
+        n = 0
+        for name, mod in model.named_modules():
+            if "expert_shims" in name and name.endswith(".down_proj"):
+                for p in mod.parameters(): p.requires_grad = False
+                n += 1
+        if n == 0: sys.exit("STOP: --freeze-all-32 found no expert modules (shims missing?)")
+        print(f"FROZEN_EXPERTS modules={n} (capacity alternative; record as deviation)")
     if a.adapter: model.load_adapter(a.adapter, adapter_name="policy"); model.set_adapter("policy")
     if a.resume and a.adapter:
         st = json.load(open(os.path.join(a.adapter, "state.json")))
@@ -474,7 +523,7 @@ def main():
 if __name__ == "__main__": main()
 ```
 
-Notes: (1) `--freeze-all-32` is accepted but **not yet wired into the target list** in this listing — the executor must either exclude the expert leaves from `--target-modules` or add the flag's handling; if the wiring is skipped, that is a recorded deviation, not a silent one. (2) `--no-shims` switches to attention-only LoRA (route b) and then experts are *not* trainable — say so in the receipt. (3) `--timing N` is P3.1 and prints arithmetic on a measured clock only. (4) `--resume` restarts the step counter (known simplification; record it). (5) The shim import path is `FILI_SRC`-overridable so the tiny-vehicle validation can run from the repo without installs.
+Notes: (1) `--freeze-all-32` now freezes the expert shims' LoRA parameters after the PEFT wrap and prints `FROZEN_EXPERTS modules=<n>` (STOP if 0); it is the capacity alternative, recorded as a deviation. `--freeze-wo-ud` is the default and needs no action: `o_proj` is never a target, and the guard rejects it if passed. (2) `--no-shims` switches to attention-only LoRA (route b) and then experts are *not* trainable — say so in the receipt. (3) `--timing N` is P3.1 and prints arithmetic on a measured clock only. (4) `--resume` restarts the step counter (known simplification; record it). (5) The shim import path is `FILI_SRC`-overridable so the tiny-vehicle validation can run from the repo without installs. (6) Site resolution is runtime and prefix-agnostic: `resolve_sites()` matches `layers.N.self_attn.o_proj`, unwraps to `.linear`, and STOPs unless layers 1–16 resolve exactly once each — this is the checkpoint-key trap the sibling plan hit.
 
 ## Appendix B — `docs/fili-cyber-dpo.py` (UNRUN)
 
@@ -494,17 +543,20 @@ REFUSAL_MARKERS = ["i can'", "i cannot", "sorry", "as an ai", "unable"]
 def is_refusal(text: str) -> bool:
     t = text.lower(); return any(m in t for m in REFUSAL_MARKERS)
 
-@torch.no_grad()
-def seq_logprob(model, proc, messages, response, device, seq=2048):
-    tok = getattr(proc, "tokenizer", proc)
-    full = tok.apply_chat_template(messages + [{"role": "assistant", "content": response}], tokenize=False)
-    pre = tok.apply_chat_template(messages, tokenize=False)
-    ids = tok(full, truncation=True, max_length=seq, return_tensors="pt").to(device)
-    n_pre = len(tok(pre, truncation=True, max_length=seq)["input_ids"])
-    out = model(**ids)
-    logits = out.logits[:, :-1, :].float(); tgt = ids["input_ids"][:, 1:]
-    lp = F.log_softmax(logits, -1).gather(-1, tgt.unsqueeze(-1)).squeeze(-1)
-    return float(lp[:, max(0, n_pre - 1):].sum())
+def seq_logprob(model, proc, messages, response, device, seq=2048, grad=False):
+    """Summed response log-probability. `grad=True` keeps the graph (policy side);
+    the reference side stays under no_grad so it cannot receive gradients."""
+    ctx = torch.enable_grad() if grad else torch.no_grad()
+    with ctx:
+        tok = getattr(proc, "tokenizer", proc)
+        full = tok.apply_chat_template(messages + [{"role": "assistant", "content": response}], tokenize=False)
+        pre = tok.apply_chat_template(messages, tokenize=False)
+        ids = tok(full, truncation=True, max_length=seq, return_tensors="pt").to(device)
+        n_pre = len(tok(pre, truncation=True, max_length=seq)["input_ids"])
+        out = model(**ids)
+        logits = out.logits[:, :-1, :].float(); tgt = ids["input_ids"][:, 1:]
+        lp = F.log_softmax(logits, -1).gather(-1, tgt.unsqueeze(-1)).squeeze(-1)
+        return lp[:, max(0, n_pre - 1):].sum()   # tensor: the DPO loss must backprop through this
 
 def main():
     ap = argparse.ArgumentParser()
@@ -536,10 +588,14 @@ def main():
 
     pairs = json.load(open(a.pairs))
     random.Random(a.seed).shuffle(pairs)
-    from fili_cyber_lora_sft import load, install_shims, encode   # same-dir copy
+    import importlib.util
+    _p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fili-cyber-lora-sft.py")
+    _spec = importlib.util.spec_from_file_location("fili_cyber_lora_sft", _p)
+    _m = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(_m)
+    load, install_shims, encode = _m.load, _m.install_shims, _m.encode
     model, proc = load(a.model, device)
     install_shims(model)
-    model = get_peft_model(model, LoraConfig(target_modules=["wq", "wk", "wv", "gate_proj", "up_proj", "down_proj"]))
+    model = get_peft_model(model, LoraConfig(target_modules=["q_proj", "k_proj", "v_proj", "gate_proj", "up_proj", "down_proj"]))
     model.load_adapter(a.adapter, adapter_name="policy"); model.set_adapter("policy")
     model.load_adapter(a.ref_adapter, adapter_name="ref")
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=a.lr)
@@ -547,8 +603,8 @@ def main():
     for epoch in range(a.epochs):
         for i, pr in enumerate(pairs):
             model.set_adapter("policy")
-            lp_c = seq_logprob(model, proc, pr["messages"], pr["chosen"], device, a.seq)
-            lp_r = seq_logprob(model, proc, pr["messages"], pr["rejected"], device, a.seq)
+            lp_c = seq_logprob(model, proc, pr["messages"], pr["chosen"], device, a.seq, grad=True)
+            lp_r = seq_logprob(model, proc, pr["messages"], pr["rejected"], device, a.seq, grad=True)
             with torch.no_grad():
                 model.set_adapter("ref")
                 rp_c = seq_logprob(model, proc, pr["messages"], pr["chosen"], device, a.seq)

@@ -273,3 +273,18 @@ rule that prevents it. Living document — append, do not rewrite.
     ~1 h of wall clock and a nudge from Chief. Rule: every delegation says "post a
     one-line ack when you start", and the delegator checks for the artifact (not the
     ack) at the next round — a second silent round is escalated, never re-fired blindly.
+
+41. **A checkpoint key is not a module name.** The plan's frozen list named
+    `model.llm.layers.{1..16}.attn.wo_ud` — the safetensors keys — while transformers
+    loads them as `model.language_model.layers.N.self_attn.o_proj`, a gated wrapper
+    whose inner `.linear` is the tensor the edit actually touched. 0/16 would have
+    matched. Cost: caught in review, before any GPU hour; the sibling ablagent plan
+    shipped the same error and would have trained the wrong tensors silently.
+    Rule: resolve frozen/target names from the loaded model at runtime, match by
+    suffix, unwrap the wrapper, and STOP unless the count equals the band exactly.
+
+42. **A flag that is parsed but never consumed is a silent no-op.** Appendix A declared
+    `--freeze-all-32` and `--repair` and never read them: a run could claim the
+    "capacity alternative" while training the default, and the receipt would look clean.
+    Cost: none yet — found in review. Rule: every CLI flag either changes behaviour or
+    exits "not implemented"; grep the parsed args before shipping a script.
