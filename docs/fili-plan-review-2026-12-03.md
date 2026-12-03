@@ -39,7 +39,7 @@ empty target set STOP · `o_proj` in targets STOP · `wo_ud` in targets STOP · 
 
 **Repair flow (F8):** the four band weights + `neighbor_count` are fields of `Parameters` in `ara.py:33-36`, populated from the study trial — there is no config or CLI surface for them. `--trial-index` indexes `sorted_trials`, i.e. the Pareto front (front index 15 = `trial.number` 9; verdict doc correction `676ed99`). P5.1 now names that mechanism and the values to assert.
 
-**Unchanged, still open:** bab had **32 G free of 916 G** on 2026-12-03 against ≈170 G needed. The disk gate is P0 and the cleanup decision is dani's; no fix was attempted here.
+**Unchanged, still open:** bab had **32 G free of 916 G** on 2026-12-03 against ≈170 G needed. **Superseded 2026-12-03 17:30Z — see Addendum (compute moved to dagul).** The disk gate is P0 and the cleanup decision is dani's; no fix was attempted here.
 
 ## Deferred (deliberately not fixed)
 
@@ -54,3 +54,15 @@ That on the real 50 GB candidate `model.language_model.layers.{1..16}.self_attn.
 ## What changed in the plan
 
 Appendix A: runtime site resolution; corrected target names; launch guards; `--freeze-all-32` wired; `--repair` STOP. Appendix B: tensor/grad-correct DPO loss; importlib load; corrected targets. Text: §5.1 frozen/target/capacity wording; §5.2 resumability scope; P1.0 fence rule + reference hashes; P1.2 probe output; P5.1 repair mechanism + assertions; Appendix A notes (1) and (6).
+
+## Addendum — 2026-12-03 17:30Z (W48: compute moved to dagul)
+
+dani moved this plan's compute target from bab to dagul. Everything above about the code and the tensor logic still stands; the environment legs were rewritten against measured dagul facts, not find-and-replaced:
+
+- **Disk gate resolved.** dagul: **2.4 T free of 3.7 T**. Footprint ≈170 G (candidate 50 G in place + base 19 G + two merged snapshots 2×50 G + adapters/receipts ~20 G), ≈120 G new — P0.1 passes with ~14× headroom. No cleanup decision needed.
+- **No copy step.** The candidate is already at `dagul:/home/dakeldani/runs/take4/out/merged`; P2.1 verifies it in place and P0.2 hashes it pre-run. It is the only copy.
+- **Venv reused, not rebuilt.** `dagul:/home/dakeldani/filibustero/.venv` is uv-built (`uv 0.13.10`, CPython **3.12.14**, **no pip**) with torch `2.14.1+cu130`, torchvision `0.29.1+cu130`, transformers **`5.24.1`** (P0.5 corrected from 5.24.0), peft `0.21.2`, accelerate `1.15.0`, datasets `5.0.1`, optuna `5.0.0`, bitsandbytes `0.50.2`, safetensors `0.8.0`, numpy `2.5.3`, `heretic-llm 2.2.0.dev0` editable. No installs expected; Spanner is the only install path.
+- **P0.3 fails closed today.** 22 GiB MemAvailable (< 80) and `dsgb10_rank --rank 1 --mode serve` up. The lane is never touched, so P0.6 and every GPU step behind it wait for dani's window. `nvidia-smi` memory queries return `[N/A]` on this box — `/proc/meminfo` is the gate.
+- **Lane and exclusion rules.** dagul's serving lane is dani's and wins; ablagent and filibustero never hold dagul concurrently.
+- **P0.6** is now a normal first step, not a read-only deferred one.
+- The UNVERIFIED-LIVE assumption above is unchanged: module-path resolution and shim survival on the real artifact, decided by P1.2/P1.3.

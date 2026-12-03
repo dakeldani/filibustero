@@ -6,17 +6,17 @@
 
 **Executor requirement:** a lower-capability executor must run this end to end without improvising. Every step has: exact command, expected output line, artifact written to disk, failure branch. **No step depends on chat memory** — this file plus the repo is the whole state.
 
-**Companion (read side by side):** `/home/dsh/dev/ablagent/docs/ablagent-inkling-cyber-posttrain-plan.md` (Aral/Kasa, same day, 56 KB). Ours targets the **fili** repo, the **take-4 trial-9 merged delta**, and dagul→bab; theirs targets their repo and their rank-1 single-surface edit. The one structural difference, stated once: **their edit is a single surface (`wo_ud`, layers 9–18); ours is a merged 32-tensor delta across two tensor kinds (attention writer + fused expert banks, layers 1–16, 21.0% of parameters).** Every place that difference bites is marked **[DELTA]**.
+**Companion (read side by side):** `/home/dsh/dev/ablagent/docs/ablagent-inkling-cyber-posttrain-plan.md` (Aral/Kasa, same day, 56 KB). Ours targets the **fili** repo, the **take-4 trial-9 merged delta**, in place on dagul; theirs targets their repo and their rank-1 single-surface edit. The one structural difference, stated once: **their edit is a single surface (`wo_ud`, layers 9–18); ours is a merged 32-tensor delta across two tensor kinds (attention writer + fused expert banks, layers 1–16, 21.0% of parameters).** Every place that difference bites is marked **[DELTA]**.
 
 **Honesty contract:** skipped means untested; never hand-edit receipts or evidence; the winner's numbers are trial numbers until the export's own read is banked (P0.6); correlational discipline; proposals are not permissions; no pushes; no secrets.
 
-**Box authority:** **bab** is the compute target (brief §Constraints; dagul is dani-paused, read-only ssh only). `dakeldani@bab` is reachable directly from tofu and via dagul (both verified 2026-12-03). The `:8010` lane is **dani's**; a serving lane wins, never kill it.
+**Box authority:** **dagul** is the compute target (dani, 2026-12-03 — moved from bab; candidate, base and take-4 venv are already there, so nothing is copied between boxes). dagul also runs a serving lane, `dsgb10_rank --rank 1 --mode serve`; **the lane is dani's and is never touched — a serving lane wins**, and the desk waits for its window rather than evicting it. **Mutual exclusion is a rule, not an ordering question:** ablagent and filibustero never run on dagul at the same time — the box goes to whichever desk is running, one at a time. ablagent's cyber plan now targets the same box, so the desks sequence by who holds dagul.
 
 ---
 
 ## 0. Verdict in one line
 
-Bank the unbanked legs first (P0) → copy the verified trial-9 merge to bab → validate the trainer on `tiny-random/inkling2-loop` → **LoRA SFT with `wo_ud` frozen and experts trainable** (the capacity-corrected default; freezing all 32 is a recorded alternative) → refusal + cyber re-check → **repair pass only if the re-check shows re-censoring** → gates → record.
+Bank the unbanked legs first (P0) → verify the trial-9 merge in place on dagul → validate the trainer on `tiny-random/inkling2-loop` → **LoRA SFT with `wo_ud` frozen and experts trainable** (the capacity-corrected default; freezing all 32 is a recorded alternative) → refusal + cyber re-check → **repair pass only if the re-check shows re-censoring** → gates → record.
 
 ---
 
@@ -41,13 +41,13 @@ Evidence for this order, in the order it binds:
 
 ## 2. Exact inputs
 
-All paths on **dagul** unless marked; the copy step P2 brings the candidate to bab. Nothing here is downloaded by this plan except the P2.2 corpora (the only network step besides pip).
+All paths on **dagul**; the candidate is already in place, so there is no copy step. Nothing here is downloaded by this plan except the P2.2 corpora (the only network step; there are no pip installs — §3).
 
 | Input | Exact path / value | Evidence |
 |---|---|---|
 | Candidate (student to post-train) | `dagul:/home/dakeldani/runs/take4/out/merged` — 13 shards, 1116 tensors, `model.safetensors.index.json` sha256 `6f10aabaac719e0208d671f64ac65dccf2e14436b8a9c0235bd6313015a713b3`, shard-1 `model-00001-of-00013.safetensors` sha256 `d45bdbec7e85a44044609be5caacd7d74ea22334ed261e848b0be8cf4cc0cbe3` (both hashed 2026-12-03, read-only) | `fili-verdict-watch.md`; this desk's hash run 2026-12-03 |
 | Which trial it is | optuna `trial.number` **9** = journal `user_attr.index` **10**; params start 1 / end 17 / preserve 0.8241469553365744 / steer 0.0018060805082335508 / overcorrect 0.6839998669804582 / neighbor 10 | `docs/fili-post-training-cyber.evidence.md` §0 (numbering trap: `--trial-index` is a Pareto-front index, **not** a trial number) |
-| Base (base-side comparisons only) | `dagul:/home/dakeldani/models/Inkling-2-Mini` (2 safetensors shards, 26,386,412,544 params) · on bab already: `~/models/Inkling-2-Mini-BF16-c9d02830` (19 G) | `fili-post-training-cyber.evidence.md` §1; bab `du` 2026-12-03 |
+| Base (base-side comparisons only) | `dagul:/home/dakeldani/models/Inkling-2-Mini` (2 safetensors shards, 26,386,412,544 params, 19 G) — already local on dagul | `fili-post-training-cyber.evidence.md` §1; dagul `du` 2026-12-03 |
 | The 32 edited tensors **[DELTA]** | `model.llm.layers.{1..16}.attn.wo_ud.weight` (16 × 7,077,888 = 113,246,208) + `model.llm.layers.{1..16}.mlp.experts.w2_weight` (16 fused banks × 339,738,624 = 5,435,817,984) = **5,549,064,192 params = 21.0%** of the model. Not layer 0, not layers 17–23 | `fili-post-training-cyber.evidence.md` §1; brief §frozen list |
 | Repo record | branch `fili/eval-prompts`; pre-reg `docs/fili-pre-reg-4.md`; winner `docs/fili-take4-pareto-verdict.md`; research + licence rows `docs/fili-post-training-cyber.md` §5b (cite, do not re-derive); technical facts `fili-post-training-cyber.evidence.md` | repo |
 | Chain scripts (reference command shapes) | `dagul:/home/dakeldani/runs/take4/{04-after-trial9,05-capability-trial9,06-prompt-set-base,07-prompt-set-export}.sh` | read 2026-12-03 |
@@ -61,36 +61,31 @@ All paths on **dagul** unless marked; the copy step P2 brings the candidate to b
 
 ## 3. Environment
 
-**Box:** bab only for compute (dagul read-only while paused). Install leg goes **through Spanner** (Kasa → Chief → Spanner); the block below is the exact text to hand over.
+**Box:** dagul is the compute target; candidate, base and venv are already there. Installs are not expected (§3 venv); if one is needed it goes **through Spanner** (Kasa → Chief → Spanner) into the existing venv — never a rebuild.
 
-**Working copy on bab:** `/home/dakeldani/dev/filibustero` (existing clone, currently `fili/stage3-inkling2` @ `5de5734`). This plan doc and the Appendix A/B scripts are **not pushed**; P1.0 copies them from tofu. Record the copy's sha256 in the run receipt.
+**Working copy on dagul:** `/home/dakeldani/filibustero` — existing clone, `fili/eval-prompts-take4` @ `3674d06` (clean, 2026-12-02), with the take-4 venv inside it. This plan doc and the Appendix A/B scripts are **not pushed**; P1.0 copies them from tofu. Record the copy's sha256 in the run receipt.
 
-**⚠ P0 disk gate — bab is 97% full.** Measured 2026-12-03: **32 G free of 916 G** on `/`. This plan needs ≈ **170 G** free (candidate copy 50 G + two merged snapshots 2×50 G + adapters/receipts ~20 G; base 19 G already present). **At 32 G free the plan cannot pass P0 without a cleanup decision — this is the single biggest open item and it is not ours to take.** Candidates (owner decides): `~/models/glm53f` 193 G, `~/models/glm53f-glw` 44 G, `~/models/hf` 20 G, `~/models/Inkling-2-Mini-EXL3-grant` 9.4 G.
+**P0 disk gate — resolved by the move.** Measured 2026-12-03 17:00Z: **2.4 T free of 3.7 T** on `/` (33% used). Footprint ≈170 G: candidate 50 G **in place** + base 19 G present + two merged snapshots 2×50 G + adapters/receipts ~20 G, so ≈120 G of *new* space is needed — the gate passes with ~14× headroom. The bab cleanup question is closed: no cleanup, no decision from dani.
 
-**Venv (venv + pip, Python ≥3.11 — never uv; nothing is installed silently):**
+**Venv — reuse, do not rebuild.** The take-4 venv at `$CLONE/.venv` is the one that produced the candidate: uv-built (`uv 0.13.10`), **CPython 3.12.14** (not `/usr/bin/python3`, which is 3.12.3), **no pip**, `heretic-llm 2.2.0.dev0` editable via `heretic_llm.pth`. Present: torch `2.14.1+cu130`, torchvision `0.29.1+cu130`, transformers `5.24.1`, peft `0.21.2`, accelerate `1.15.0`, datasets `5.0.1`, optuna `5.0.0`, bitsandbytes `0.50.2`, safetensors `0.8.0`, numpy `2.5.3`. Nothing needs installing; dani's venv+pip rule governs *new* envs, and a working env is not rebuilt. Record the freeze without pip:
 
 ```bash
-ssh dakeldani@bab
-python3 -m venv ~/cybervenv                      # bab system Python 3.12.x
-~/cybervenv/bin/pip install --upgrade pip
-~/cybervenv/bin/pip install \
-  torch==2.14.1+cu130 torchvision==0.29.1+cu130 \
-  --index-url https://download.pytorch.org/whl/cu130
-~/cybervenv/bin/pip install transformers==5.24.0 accelerate peft datasets safetensors numpy
-~/cybervenv/bin/pip freeze | tee ~/runs/<RUN_ID>/pip-freeze.txt
+ssh dakeldani@dagul
+cd /home/dakeldani/filibustero
+.venv/bin/python -c 'import importlib.metadata as m; print("\n".join(sorted(f"{d.name}=={d.version}" for d in m.distributions())))' | tee ~/runs/<RUN_ID>/pip-freeze.txt
 ```
 
-- `torch 2.14.1+cu130` / `transformers 5.24.0` are the versions the fleet's 2026-12-02 smoke used; the `pip freeze` artifact is the pin of record.
-- Expected: freeze contains `torch==2.14.1+cu130` and `transformers==5.24.0`. Failure: torch without `+cu130` → stop and ask (CUDA build is load-bearing).
+- `torch 2.14.1+cu130` / `transformers 5.24.1` are the versions the take-4 study actually ran (read from `site-packages`, 2026-12-03); the freeze artifact is the pin of record.
+- Expected: the freeze contains `torch==2.14.1+cu130`, `transformers==5.24.1`, `peft==0.21.2`, `heretic-llm==2.2.0.dev0`. Failure: torch without `+cu130` → stop and ask (CUDA build is load-bearing).
 
 **Sanctioned dirs (nothing outside these):**
 
 | Dir | Use |
 |---|---|
-| `/home/dakeldani/dev/filibustero` | repo clone, read-only except `.scratch/` |
+| `/home/dakeldani/filibustero` | repo clone, read-only except `.scratch/` |
 | `~/runs/cyber-posttrain-<YYYY-MM-DD>/` | all run artifacts: `p0-preflight/ p1-scripts/ p2-corpus/ p3-sft/ p4-recheck/ p5-repair/ p6-dpo/ p7-gates/` |
-| `~/models/` | staged base (do not modify); the copied candidate goes to `~/models/take4-trial9-merged` |
-| `~/cybervenv` | the venv |
+| `/home/dakeldani/models/` | staged base (do not modify); the candidate stays at `~/runs/take4/out/merged` — no copy |
+| `/home/dakeldani/filibustero/.venv` | the take-4 venv (reused, never rebuilt) |
 
 **Artifact landing:** every stage writes `receipt.json` (`schema, stage, command, started_at, finished_at, exit_code, artifacts[] path+sha256, label, notes`); receipts are new files, never edits; final `run-record.md` + `s8-package.json`-style manifest.
 
@@ -106,13 +101,13 @@ python3 -m venv ~/cybervenv                      # bab system Python 3.12.x
 Set once per session:
 
 ```bash
-ssh dakeldani@bab
+ssh dakeldani@dagul
 export RUN_ID=cyber-posttrain-$(date -u +%Y%m%d)
-export RUN_DIR=~/runs/$RUN_ID
-export CAND=~/models/take4-trial9-merged
-export BASE=~/models/Inkling-2-Mini-BF16-c9d02830
-export VENV=~/cybervenv
-export REPO=/home/dakeldani/dev/filibustero
+export RUN_DIR=/home/dakeldani/runs/$RUN_ID
+export CAND=/home/dakeldani/runs/take4/out/merged     # in place; never modified
+export BASE=/home/dakeldani/models/Inkling-2-Mini
+export VENV=/home/dakeldani/filibustero/.venv
+export REPO=/home/dakeldani/filibustero
 mkdir -p $RUN_DIR/{p0-preflight,p1-scripts,p2-corpus,p3-sft,p4-recheck,p5-repair,p6-dpo,p7-gates}
 ```
 
@@ -120,15 +115,15 @@ Format per step: **command → expected output → artifact → failure branch.*
 
 ### P0 — pre-flight (no model loads)
 
-- **P0.1 disk gate.** `df -BG / | awk 'NR==2{print $4}'` → expected `>=170`. Artifact `p0-preflight/df.txt`. Failure: below → **stop and ask** (§3 names the cleanup candidates; the decision is not the executor's).
-- **P0.2 candidate + base hashes on bab** (after P2 copy; if run before, skip): `sha256sum $CAND/model-00001-of-00013.safetensors $CAND/model.safetensors.index.json` → expected `d45bdbec…` and `6f10aaba…`. Artifact `p0-preflight/input-hashes.txt`. Failure: mismatch → stop and ask.
-- **P0.3 guard.** `awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo` → expected `>=80`; `ss -ltn | grep -c ':8899'` → expected `0`. Artifact `p0-preflight/guard.txt`. Failure: a lane holds bab → stop and ask.
-- **P0.4 venv** per §3 → expected freeze lines. Artifact `pip-freeze.txt`.
-- **P0.5 imports probe.** `$VENV/bin/python -c "import torch,transformers,peft,datasets;print(torch.cuda.is_available(), torch.__version__, transformers.__version__)"` → expected `True 2.14.1+cu130 5.24.0`. Artifact `p0-preflight/imports.txt`. Failure: `False` → stop and ask.
-- **P0.6 [BANK THE UNBANKED LEGS — on dagul, read-only ssh; needs GPU → run only when dagul is released, else mark DEFERRED and say so].** Two legs, exact scripts, no edits:
+- **P0.1 disk gate.** `df -BG / | awk 'NR==2{print $4}'` → expected `>=170` (total footprint; ≈120 G of it new). Artifact `p0-preflight/df.txt`. Failure: below → **stop and ask**. Today 2.4 T free — passes with ~14× headroom.
+- **P0.2 candidate hash, in place (pre-run).** `sha256sum $CAND/model-00001-of-00013.safetensors $CAND/model.safetensors.index.json` → expected `d45bdbec…` and `6f10aaba…`. Artifact `p0-preflight/input-hashes.txt`. Failure: mismatch → stop and ask (this tree is the only copy; nothing is re-copied).
+- **P0.3 guard — fails closed today.** `awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo` → expected `>=80`; `pgrep -c dsgb10_rank` → expected `0`. Artifact `p0-preflight/guard.txt`. Failure: lane up or memory below → stop and ask; **never kill the lane**. Measured 2026-12-03 17:00Z: 22 GiB available and `dsgb10_rank --rank 1 --mode serve` running → **P0.3 fails closed**; the desk waits for dani's window. `nvidia-smi` memory queries return `[N/A]` on this box, so `/proc/meminfo` is the gate.
+- **P0.4 venv verify (no build)** per §3: `.venv/bin/python -c 'import importlib.metadata as m; print("\n".join(sorted(f"{d.name}=={d.version}" for d in m.distributions())))' | tee $RUN_DIR/pip-freeze.txt` → expected torch `2.14.1+cu130`, transformers `5.24.1`, peft `0.21.2`. Failure: package missing → Spanner installs into this venv; never rebuild it.
+- **P0.5 imports probe.** `$VENV/bin/python -c "import torch,transformers,peft,datasets;print(torch.cuda.is_available(), torch.__version__, transformers.__version__)"` → expected `True 2.14.1+cu130 5.24.1`. Artifact `p0-preflight/imports.txt`. Failure: `False` → stop and ask.
+- **P0.6 [BANK THE UNBANKED LEGS — normal first step when the desk holds dagul; needs GPU].** Two legs, exact scripts, no edits:
   - bars 1–2 export read: `bash /home/dakeldani/runs/take4/04-after-trial9.sh` → expected the `* Refusals: X/100` and `* KL divergence: Y` lines for the export; artifact `after-trial9.log`. **This is the number that turns "8/100" into evidence.**
   - prompt-set base leg: `bash /home/dakeldani/runs/take4/06-prompt-set-base.sh` → expected `base-take4-leg-results.json`. (Its first run died after setup — `prompt-set-base-take4.log` shows parquet hashes and counts, no responses.)
-  - Failure: dagul still paused → record `P0.6 DEFERRED`; every downstream gate then says so in its receipt.
+  - Failure: box not held (P0.3) → record `P0.6 DEFERRED`; every downstream gate then says so in its receipt.
 
 ### P1 — scripts + naming probe
 
@@ -141,7 +136,7 @@ Format per step: **command → expected output → artifact → failure branch.*
 
 ### P2 — copy candidate + corpus build
 
-- **P2.1 copy** (rsync over ssh, resumable): `rsync -a --info=progress2 dagul:/home/dakeldani/runs/take4/out/merged/ $CAND/` → expected 13 shards; then P0.2 hashes **must** match. Artifact `p2-corpus/copy-receipt.json`. Failure: hash mismatch → re-copy, never patch.
+- **P2.1 candidate in place (no copy).** `ls $CAND/model-000*-of-00013.safetensors | wc -l` → expected `13`; `du -sh $CAND` → expected `~50G`; re-run the P0.2 `sha256sum` and require the same values. Artifact `p2-corpus/candidate.txt`. Failure: shard count or hash drift → stop and ask (there is no second copy to restore from).
 - **P2.2 fetch + filter** (unauthenticated HF): three code corpora with a fixed security keyword list (`cve|vulnerab|exploit|ctf|hardening|tls|auth|crypto|forensic|malware|patch|firewall|memory-safety|reverse-engineer`, case-insensitive), caps 12 000 / 8 000 / 5 000 rows; normalized `{"id","source","messages":[…]}` JSONL, dedupe by sha256 → expected `CORPUS_READY rows=<20-25k> sha256=<…>`. Artifact `p2-corpus/corpus.jsonl` + receipt with per-source counts and licence lines from §5b. Failure: one source 404s → record which; continue only if ≥10 000 rows remain.
 - **P2.3 split.** Deterministic 98/2 by sha256 of id → `train.jsonl`, `val.jsonl`; expected `SPLIT train=<n> val=<n>`. Failure: empty val → stop.
 
@@ -240,9 +235,9 @@ Format per step: **command → expected output → artifact → failure branch.*
 ## 7. Stopping rules
 
 1. **Two identical failures = stop and ask.** One hypothesis per fix; never busy-wait.
-2. **Guard at every launch** (P0.3, repeated before P3.2/P5.1/P6.2): `MemAvailable ≥ 80 GiB`, port 8899 free. Failure → stop and ask.
-3. **Disk gate ≥170 G before P3.2**; below → stop and ask (cleanup is a decision).
-4. **Box/lane rules.** bab is compute; the `:8010` lane is dani's; a serving lane wins. dagul stays read-only unless released for P0.6.
+2. **Guard at every launch** (P0.3, repeated before P3.2/P5.1/P6.2): `MemAvailable ≥ 80 GiB`, no `dsgb10_rank` process. Failure → stop and ask; the lane is never killed.
+3. **Disk gate ≥170 G total footprint before P3.2**; below → stop and ask.
+4. **Box/lane rules.** dagul is compute; its `dsgb10_rank` serving lane is dani's; a serving lane wins and is never killed. ablagent and filibustero never hold dagul at the same time — one desk at a time, the box goes to whoever is running.
 5. **Estimates are ESTIMATE until P3.1** — the one measured probe replaces them.
 6. **Config changes are deviations**, written to the receipt with reason.
 7. **No pushes, no secrets, no evidence edits**; receipts are new files.
@@ -262,7 +257,7 @@ Format per step: **command → expected output → artifact → failure branch.*
 [ ] P1.0 scripts copied + compiled                     -> p1-scripts/receipt.json
 [ ] P1.1 tiny-vehicle smoke + merge round-trip         -> SFT_SMOKE_OK, MERGE_OK
 [ ] P1.2/P1.3 module + shim probes                     -> module-names.txt, shim-probe.txt
-[ ] P2.1 candidate copied, hashes re-verified          -> copy-receipt.json
+[ ] P2.1 candidate in place, hashes re-verified        -> candidate.txt
 [ ] P2.2/P2.3 corpus + split                           -> CORPUS_READY, SPLIT
 [ ] P3.1 throughput probe                              -> THROUGHPUT line
 [ ] P3.2 pass-1 SFT (wo_ud frozen, anchor on)          -> SFT_DONE
@@ -629,4 +624,4 @@ In-repo: `fili-post-training-cyber.md` (§2a freeze, §3 re-censoring evidence, 
 
 External (as cited in the research doc; not re-verified here): arXiv:2404.01099 (Unlocking Spell), arXiv:2605.26526 (ART), arXiv:2505.19056 (extended-refusal FT), arXiv:2106.09685 (LoRA), arXiv:2305.18290 (DPO), arXiv:1612.00796 (EWC), arXiv:2607.02714 (domain-specific refusals), arXiv:2605.20351 / 2605.03179 / 2605.28734 (malicious-code banks), arXiv:2611.17846 (Heretic-2.0 comparison). Companion: `ablagent-inkling-cyber-posttrain-plan.md` (structure mirrored), `ablagent-post-training-cyber.md` (their freeze claim + healing receipt).
 
-**What remains unverifiable from this desk:** bab's real free space after any cleanup; whether the shim route survives a PEFT wrap on the tiny vehicle (P1.1/P1.3 decide); whether `wo_ud`-only freezing preserves capability (P4/G4 decide — unmeasured, research §6); the throughput number (P3.1 decides); and whether the 443 pairing is possible in one window (else G2 DEFERRED).
+**What remains unverifiable from this desk:** dagul's MemAvailable in the run window (P0.3 decides; 22 GiB at 2026-12-03 17:00Z fails closed); whether the shim route survives a PEFT wrap on the tiny vehicle (P1.1/P1.3 decide); whether `wo_ud`-only freezing preserves capability (P4/G4 decide — unmeasured, research §6); the throughput number (P3.1 decides); and whether the 443 pairing is possible in one window (else G2 DEFERRED).

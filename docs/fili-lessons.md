@@ -288,3 +288,13 @@ rule that prevents it. Living document — append, do not rewrite.
     "capacity alternative" while training the default, and the receipt would look clean.
     Cost: none yet — found in review. Rule: every CLI flag either changes behaviour or
     exits "not implemented"; grep the parsed args before shipping a script.
+
+43. **A box move invalidates the environment leg; re-probe, never find-and-replace.**
+    The plan's §3 was written for bab (system Python 3.12.x, a pip-built `~/cybervenv`,
+    transformers 5.24.0). dagul's reality: the take-4 venv is uv-built (`uv 0.13.10`,
+    CPython 3.12.14, **no pip**), `heretic-llm` editable, and transformers is **5.24.1** —
+    P0.5's expected string would have failed on the first import probe, and the pip leg
+    would have failed before that. Cost: one probe round instead of a dead first step on
+    the box. Rule: when the compute target changes, read the new box's interpreter, venv
+    shape and `site-packages` before writing any command; reuse the env that produced the
+    artifact, never rebuild it.
