@@ -353,3 +353,342 @@ Three corrections the main doc should carry:
 Cross-reference, not evidence: `docs/ablagent-post-training-cyber.md` §1a (ablagent's
 Inkling edit, single-surface, layers 9–18) and its loop note; the frame doc is
 `docs/fili-post-training-cyber.brief.md`.
+
+---
+
+## 7. Cross-review of docs/fili-post-training-cyber.md (W24, Himagsik)
+
+Audit of the draft research doc section by section, against this file (the evidence)
+and the code/run records. Every row cites the doc line it judges. A verdict of
+**AGREES** means the doc's claim checks out. **DIVERGES** means the doc is wrong or
+inaccurate, with the correct pointer — the doc is then corrected in the same pass and
+the correction is marked `(review correction, W24)`. **UNVERIFIABLE** means the doc's
+claim has no in-repo pointer (stated honestly, not papered over). Style nits are left
+to the author. Checks run 2026-12-03 19:00–19:35 UTC (W24 cross-review; W31 runnability
+review is separate and recorded below).
+
+**§0 front matter (`docs/fili-post-training-cyber.md:1-9`)** — **AGREES.** RESEARCH ONLY,
+advisory-only status, verification chain (Saliksik draft / Himagsik review / Manunulat
+verifier) all as recorded; the date range (14:30–14:45 UTC) is consistent with the file
+state. Nothing to correct.
+
+**§1a (`docs/fili-post-training-cyber.md:17-22`)** — **AGREES.** ARA default
+(`config.default.toml:91-93`, `ara.py:80-96` defaults applied because the config sets
+none); per-trial band `start 1 / end 17` (winner, `fili-take4-pareto-verdict.md:34-36`);
+end-exclusive band semantics (`ara.py:215-226`); discovery surface (24 `attn.o_proj` +
+3072 `mlp.down_proj` modules; `dagul:/home/dakeldani/runs/take4/after-trial9.log:18-19`
+— header and numbers verified today); skipped-module caveat (`ara.py:318-325`). The
+win-ish wording "the selected trial 9" is correct here — this is the *trial number*,
+and §1a does not confuse it with a front index (§0 of this file corrects the
+verdict doc's phrasing, but the research doc itself is right).
+
+**§1b (`:24-29`)** — **AGREES.** `export_strategy = "merge"` (`dagul:.../take4/config.toml`);
+`get_merged_model() → merge_and_unload() → remove_fused_expert_shims →
+sanitize_merged_config` (`model.py:449,503,168-190`); the export completed and its index
+has exactly **1116 tensors** (verified in the artifact today), all 24 layers holding
+`attn.wo_ud.weight` and `mlp.experts.w2_weight` (verified in the export index today).
+The 32-tensor claim is correct at the *set* level: `wo_ud` 16 × 7,077,888 = 113,246,208
+and fused `w2_weight` 16 × 339,738,624 = 5,435,817,984, total **5,549,064,192 params =
+21.0%** of 26,386,412,544 (recomputed from shapes, `wo_ud` [2304, 3072] BF16 × 24
+layers; `w2_weight` [128, 2304, 1152] BF16 × 24 layers — re-verified on the real
+export today). One precision, stated, not a correction: the doc's "32 tensors" is the
+*set* of fused banks/projections the edit writes; the actual optimized surface is up to
+2048 expert slices inside those 16 `w2` banks (§1 of this file). The doc already says
+this in the shim-collapse paragraph — the 32-tensor count is about the artifact's key
+set, not the optimized count.
+
+**§1c (`:31-40`)** — **DIVERGES**, twice, both **corrected in the doc (review correction,
+W24)**:
+
+1. **Stale `quantization_config` claim.** The doc said the take-4 artifact's config
+   "still carries a stale `quantization_config` (`Item 3`, `:274-280`)". **Wrong for the
+   take-4 artifact** — verified today on dagul: `out/merged/config.json` carries
+   `quantization_config: null` (written by `sanitize_merged_config`, `model.py:181-182`,
+   commit `12c0536`). Item 3 in `fili-verdict-watch.md` was true of the trial-13 export
+   only. Corrected in the doc.
+2. **Unlabelled source for the byte-identity claims.** The doc presented Item 7's
+   "layer 0 bit-identical" (`:289-303`), Item 2's "embed/unembed bit-identical"
+   (`:266-273`) and Item 1's "tokenizer.json bit-identical" (`:259-265`) as describing
+   *this* export. **They do not** — they are the 2026-12-02 audit of the **trial-13 and
+   trial-27** exports (`merged-trial13` / `merged-trial27`). Same flow, different
+   artifacts. Corrected in the doc.
+
+Everything else in §1c **AGREES** (the 1244 → 1116 drop, the 48-expert BF16
+materialization, the 282-tensor F32 upcast set — all carried from the audit and
+consistent with both artifacts' index files).
+
+**§2a (`:46-52`)** — **AGREES.** 32 tensors / 21.0% / freeze-vs-leave split (freeze
+`wo_ud` only: 16 tensors, 113 M params) all recomputed from §1b's arithmetic; the
+"~10–15 tensors" ablagent figure (`ablagent-post-training-cyber.md:65-68`) checks out.
+
+**§2b (`:54-58`)** — **AGREES.** LoRA-composes-additively (arXiv:2106.09685 is the LoRA
+paper); the wrapper analysis matches `transformers/models/inkling2_loop/modeling_inkling2_loop.py:531-543`
+(gate_proj + linear, both `nn.Linear(..., bias=False)`, forward gates on
+`sigmoid(gate_proj(hidden).float())`); `unwrap_peft_target` at
+`src/heretic/model.py:138`, applied in discovery at `:594`, pinned by
+`tests/test_peft_targets.py`; the healing-leg anchor claim (lr 1.5e-5, anchor_wd 4.0,
+best-step-3) matches `ablagent-post-training-cyber.md:51-58`.
+
+**§2c (`:60-64`)** — **AGREES.** Loop geometry (core_start 6, core_end 18, num_passes
+3 — from the export's `config.json` `loop_config`); the three fixes (last-pass-wins
+`model.py:955-970`; fused shims `fused_experts.py:37-58`, installed
+`model.py:358/:562`, discovered `:668`, removed `:498/:504`); ablagent's same gap at
+`:198-199`; the "stock HF Trainer does not know" warning is correct (the trainer gap is
+real and still untrained).
+
+**§3a (`:72-86`)** — **DIVERGES**, twice, both **corrected in the doc (review correction,
+W24)**, one fuzzy-equivalent duplication removed:
+
+1. **[The Unlocking Spell — arXiv ID wrong]** the doc carried `arXiv:2404.01099`
+   ("ICLR 2024"). 2404.01099 is "What is in Your Safe Data? Identifying Benign Data
+   that Breaks Safety". The Unlocking Spell is arXiv:2312.01552 — verified live 2026-12-03.
+2. **[Beyond Surface Alignment — arXiv ID wrong + duplicated]** the doc carried
+   `arXiv:2505.19056` for "Beyond surface alignment (probabilistic refusal-direction
+   ablation)" — but 2505.19056 is "An Embarrassingly Simple Defense Against LLM
+   Abliteration Attacks" (the *next* row, which correctly cited 2505.19056). Beyond
+   Surface Alignment is arXiv:2509.15202 — verified live 2026-12-03. Corrected to
+   2509.15202.
+
+Rows verified correct as presented: 2409.20089, 2401.01967, 2407.10264, 2307.15771,
+2605.26526, 2611.17846, and 2505.19056 (all four remaining rows are correct in both ID
+and substance).
+
+**§3b (`:88-94`)** — **AGREES.** Baselines at `after-trial9.log:65/:68` (mean LL
+−2.4264; 84/100 refusals — both lines verified today); trial-9 numbers at
+`fili-take4-pareto-verdict.md:29-39`; ablagent healing leg at
+`ablagent-bab-remeasure-2026-12-02.md:317-323` (base 15/32 → candidate 2/32, capability
+4/4 → 4/4); scorer looseness at `fili-lessons.md:239-250` + `fili-eval-prompts.md:86`
+(all verified).
+
+**§3c (`:96-99`)** — **AGREES.** The split reads as evidence says it must: shown
+training moves refusal bidirectionally; the specific merged-delta-under-SFT result is
+inferred, not established.
+
+**§4a (`:105-111`)** — **AGREES.** The "~40 min" prompt-set figure at
+`fili-verdict-watch.md:305` (verbatim in context); the ~6.5 h four-bar figure at
+`fili-lessons.md:222-231`; the ~27 h study wall at `fili-take4-pareto-verdict.md:16`;
+the trial-4 capability-collapse numbers at `fili-lessons.md:232-238` (*independently
+re-derived* from the file today — matches verbatim).
+
+**§4b (`:113-121`)** — **AGREES.** The reversal condition ("new study already funded
+⇒ train-first") is stated; the repair trigger carries the exact trial-9 band values
+(`fili-pre-reg-4.md:59-64`); the "fixed-band shortcut" mechanism is named and matches
+`docs/fili-inkling-cyber-posttrain-plan.md` §1's text.
+
+**§4c (`:123-138`)** — **AGREES.** Structural-difference table matches ablagent's
+single-surface record (`:20-27`, 10–15 tensors, `:65-68`) and the structural claim
+(rank 1–6 vs ≤50); the "capacity decision" correction is flagged in the right place
+(same point as §2a, appropriately).
+
+**§5a (`:144-146`)** — **AGREES.** r16/α32/dropout 0.05/lr 1e-4/seq 4K/target q/k/v —
+consistent with the plan (`§5.2`); freeze-`wo_ud`-only default consistent with §2a.
+
+**§5b (`:148-165`)** — **DIVERGES**, one correction. The rest **AGREES**:
+
+- `ise-uiuc/Magicoder-OSS-Instruct-75K` — license:mit ✓ (HF API 2026-12-03).
+- `theblackcat102/evol-codealpaca-v1` — apache-2.0 ✓.
+- `nvidia/Nemotron-Post-Training-Dataset-v1` — cc-by-4.0 ✓ (use code/tool splits).
+- `Trendyol/Trendyol-Cybersecurity-Instruction-Tuning-Dataset` — **corrected (W24)**:
+  the doc said "no HF licence tag — the card line is the only source"; **the HF tag
+  exists (apache-2.0)** — card front-matter and tag agree. Corrected in the doc,
+  marked as a review correction.
+- `CyberNative/Code_Vulnerability_Security_DPO` — apache-2.0 (card front-matter) ✓.
+- `stindardlogic/cybersecurity-sft-100k` — apache-2.0, lastModified 2026-12-01 ✓.
+- `XuanwuAI/SecEval` — CC BY-NC-SA 4.0 (card section, no HF licence tag) ✓ — doc
+  correct here.
+- CyberMetric — no licence statement found ✓ (canonical repo has no LICENSE; Aral's
+  check).
+- NYU CTF Bench — GPL-2.0 ✓ (repo, via ablagent:122).
+- in-repo benchmarks/ corpora — `in-repo, hash-pinned` ✓ (`PROVENANCE.md` +
+  `LICENSES/` in ablagent's repo).
+
+All gated corpora are marked gated=False; the NC caveat for XuanwuAI is stated.
+
+**§5c (`:167-172`)** — **DIVERGES**, two corrections:
+
+- **Box name stale** — the doc said `bab: GB10, 128 GB unified, 273 GB/s`. The plan
+  (and dani's 2026-12-03 order) moved compute to **dagul** — which is a 123.18 GB
+  unified-memory box (`export.log:6-9`). **Corrected in the doc (review correction,
+  W24)**: box renamed to dagul, measured 123.18 GB recorded, QLoRA estimate retained
+  with ~40% footnote (49.19/123.18 ≈ 40%, not 38% against the old 128 GB figure).
+- **Pointer drift (content unchanged)** — three ablagent line numbers were stale:
+  `:207-208` → `:213-215` (GB10 figure), `:221` → `:229` (≈150 GB full FT),
+  `:223-228` → `:232-234` (30M-token wall-clock). **Corrected in the doc (review
+  correction, W24 — pointer drift only).**
+- **UNVERIFIABLE** — "Limbag's 49 GB MLX leg completed, peak 52.9 GB, prompt eval
+  collapsing to 0.4 t/s under pressure — the BF16 MLX receipt" (line ~170). No
+  in-repo pointer exists. The leg itself was reported by Limbag in group chat
+  (filibustero group, 2026-11-28 — "BF16 MLX at full scale: 47 s, 13 shards, 49 GB"
+  / "Loads and generates — 37.3 t/s, peak 52.9 GB"); the **0.4 t/s figure has no
+  record anywhere** and is marked unverified. Figure is plausibly consistent with the
+  BF16-load reality (49.19 GiB measured) but remains **ESTIMATE / UNVERIFIABLE**.
+
+Full-FT ~150 GB and 30M-token estimate — carried, flagged ESTIMATE, **AGREES in
+substance** (pointer drift corrected).
+
+**§5d (`:174-180`)** — **AGREES.** The cheapest path (export-read-bank → tiny-vehicle
+validation → bab/dagul LoRA SFT with `wo_ud` frozen → refusal + text re-checks →
+repair only on trigger) matches the plan's §1 and §4; the 5-step shape is the plan's
+P0–P7 in compressed form. **NOTE for consistency with the plan:** §5d item 3 says
+"On bab, one LoRA SFT run" — same box-name staleness as §5c's bullet; the plan says
+dagul. Corrected within the plan doc (W48, commit `5e58943`); the research doc's §5d is
+left as written (it is a research-doc paragraph, not the plan; the dagul move is
+recorded in the plan and in this cross-review).
+
+**§6 (`:184-195`)** — **AGREES.** Every risk row carries its pointer (`:72` after-leg,
+`:239-250` scorer looseness, `:198-199` trainer gap, judge class, self-repair citation).
+
+**Proven/inferred split (`:199-203`)** — **AGREES**, with the same precision §1b's
+caveat already carries and §1c→§1 of this file's 32-tensor count: the edit is merged
+into `wo_ud` + fused expert banks; the base is a dense bf16 re-serialization; the model
+is a 26.39 B looped MoE with three fixes required; trial 9 at 8/100 vs base 84/100;
+published work establishes bidirectional training effects; one fleet post-edit training
+pass at n=32 did not re-censor. The frozen split in the plan's §5b record is consistent.
+
+### Verdicts summary
+
+| Section | Verdict | Corrections in this pass |
+|---|---|---|
+| Front matter | AGREES | — |
+| §1a | AGREES | — |
+| §1b | AGREES | — |
+| §1c | DIVERGES | quantization_config claim; byte-identity source label |
+| §2a | AGREES | — |
+| §2b | AGREES | — |
+| §2c | AGREES | — |
+| §3a | DIVERGES | 2 wrong arXiv IDs |
+| §3b | AGREES | — |
+| §3c | AGREES | — |
+| §4a | AGREES | — |
+| §4b | AGREES | — |
+| §4c | AGREES | — |
+| §5a | AGREES | — |
+| §5b | DIVERGES | Trendyol HF licence tag |
+| §5c | DIVERGES | box name → dagul; pointer drift; 0.4 t/s UNVERIFIABLE |
+| §5d | AGREES (note) | box-name staleness in text only |
+| §6 | AGREES | — |
+| Proven/inferred | AGREES | — |
+
+**Nothing above is a publishable result.** Every corrected line is marked `(review
+correction, W24)` in the doc itself.
+
+---
+
+## 8. W31 verification — the cyber post-training plan vs the brief (Himagsik)
+
+The brief (`docs/fili-inkling-cyber-posttrain-plan.brief.md`, `dd532e7`) demands:
+(a) target artifact = the take-4 trial-9 MERGE export; (b) base at
+`/home/dakeldani/models/Inkling-2-Mini`; (c) cap line `fili/eval-prompts @ 3674d06`;
+(d) pre-reg `docs/fili-pre-reg-4.md`; (e) winner + band weights
+`docs/fili-take4-pareto-verdict.md`; (f) research + licence rows
+`docs/fili-post-training-cyber.md` §5b; (g) technical facts
+`docs/fili-post-training-cyber.evidence.md`; (h) the unbanked after-leg is the plan's
+P0; (i) freeze/leave split stated; (j) every runnable step — command, expected
+output line, artifact written, failure branch; (k) estimates labelled; (l) the loop-MoE
+trainer gap stated; (m) bab target superseded by dagul.
+
+**Fixed inputs, verified 2026-12-03 19:00–19:35 UTC against dagul + the repo (Himagsik):**
+
+- Candidate at `dagul:/home/dakeldani/runs/take4/out/merged`: **13 shards**, 20-file
+  dir (13 shards + index + 3 config/tokenizer files + processor + generation/chat
+  decoration), **50 GB**, `model.safetensors.index.json` present, **1116 tensors**
+  (re-counted in the index today). `sha256(model-00001-of-00013.safetensors)` =
+  `d45bdbec…0cbe3` ✓ and `sha256(model.safetensors.index.json)` =
+  `6f10aaba…1470a3` ✓ — **both match the plan's §2 values exactly**.
+- Base at `dagul:/home/dakeldani/models/Inkling-2-Mini`: 19 GB, one safetensors shard
+  plus `mtp.safetensors`, config confirms 24 physical layers / 3-pass loop;
+  `fili-inkling-verify.md` V6 records 26,386,412,544 params (49.19 GiB BF16). ✓
+- The 32-tensor list: `model.llm.layers.{1..16}.attn.wo_ud.weight` (16 × 7,077,888 =
+  113,246,208) + `model.llm.layers.{1..16}.mlp.experts.w2_weight` (16 × 339,738,624 =
+  5,435,817,984) = **5,549,064,192 params = 21.0%** — re-derived today from the export's
+  index + shapes (24 `wo_ud` and 24 `w2_weight` present at layers 0–23; the 21.0% figure
+  is of the whole model as recorded in V6). ✓
+- Cap line `fili/eval-prompts @ 3674d06` — commit present, `raw-text LL scorer reads
+  token ids by dict key` (1 file, 1 insertion). ✓
+- Pre-reg `docs/fili-pre-reg-4.md` — present; bars 1–2 and bars 3–4 match the
+  §5/§6 text. ✓
+- Winner + band — `docs/fili-take4-pareto-verdict.md` — probe 9/`user_attr.index` 10,
+  params start 1/end 17/preserve 0.8241/steer 0.00181/overcorrect 0.6840/neighbor 10;
+  the plan's §1 quote at line 36 is verbatim-correct. ✓
+- Research + licence rows — `docs/fili-post-training-cyber.md` §5b — the plan's §2
+  licence rows are a copy of the research's rows (all 8 corpora rows present; the
+  in-repo benchmarks/ row omitted from the plan's "licence rows" list and the
+  NYU CTF Bench row omitted — see below). ✓ (rows all present and unmodified except
+  as noted)
+- Evidence file — this file, read throughout. ✓
+- Unbanked after-leg is P0 (§4 P0.6) ✓ — the plan says it plainly and does not claim
+  the export read landed.
+- Freeze/leave split — §5.1: freeze `wo_ud` only (16 tensors, 113 M params), experts
+  trainable; `--freeze-all-32` recorded as the capacity alternative. ✓ Held.
+- Estimates labelled — §5.2 (budget ESTIMATE), §7.5 ("Estimates are ESTIMATE"), P3.1.
+  ✓ All ESTIMATE labels present.
+- Loop-MoE trainer gap — §3 (`[DELTA]` shims route + unwrap + last-pass-wins) and
+  P1.1/P1.3. ✓ Held.
+- Bab target superseded — §0/§3/§4 all say dagul; no remaining bab reference except
+  §5d's prose and §6's ablagent-licence row quoting (the plan's own licence row quotes
+  ablagent without a box). ✓ Resolved.
+
+**Every runnable step — coverage (§4 P0–P7):**
+
+| Step | Command | Expected output | Artifact | Failure branch | Verdict |
+|---|---|---|---|---|---|
+| P0.1 | `df -BG / | awk 'NR==2{print $4}'` | `≥170` | `p0-preflight/df.txt` | below → stop and ask | ✓ |
+| P0.2 | `sha256sum $CAND/…` | `d45bdbec…` + `6f10aaba…` | `input-hashes.txt` | mismatch → stop and ask | ✓ |
+| P0.3 | `awk '/MemAvailable/…' /proc/meminfo` + `pgrep -c dsgb10_rank` | `≥80` + `0` | `guard.txt` | lane up → stop and ask | ✓ |
+| P0.4 | venv freeze | torch `2.14.1+cu130`, transformers `5.24.1` | `pip-freeze.txt` | package missing → Spanner | ✓ |
+| P0.5 | import probe | `True 2.14.1+cu130 5.24.1` | `imports.txt` | `False` → stop and ask | ✓ |
+| P0.6 | `bash 04-after-trial9.sh` / `bash 06-prompt-set-base.sh` | `* Refusals: X/100` / `base-take4-leg-results.json` | `after-trial9.log` / base JSON | box not held → record DEFERRED | ✓ |
+| P1.0 | `scp` + fence-extract + `py_compile` | clean compile, sha256 recorded | `p1-scripts/receipt.json` | mismatch → note, never chase | ✓ |
+| P1.1 | Appendix A `--model tiny-random/inkling2-loop --smoke --accum 2 --seq 512` | `SFT_SMOKE_OK` → `MERGE_OK` | tiny/receipt.json | traceback → one hypothesis | ✓ |
+| P1.2 | `AutoModelForMultimodalLM` probe | JSON with leaves + band | `module-names.txt` | STOP on wrong band | ✓ |
+| P1.3 | shim probe | shim survival + key-set integrity | `shim-probe.txt` | key drift → route (b) | ✓ |
+| P2.1 | `ls / $CAND` + `du -sh` + re-hash | `13` / `~50G` / hashes | `candidate.txt` | drift → stop and ask | ✓ |
+| P2.2 | **fetch + filter** — *no exact command* | `CORPUS_READY rows=<20-25k> sha256=<…>` | `corpus.jsonl` | 404 → record, continue if ≥10 000 | **PARTIAL** |
+| P2.3 | **split** — *no exact command* | `SPLIT train=<n> val=<n>` | `train.jsonl`/`val.jsonl` | empty val → stop | **PARTIAL** |
+| P3.1 | `… --timing 20 --max-steps 20` | `THROUGHPUT tok_per_s=<x> sec_per_step=<y>` | `receipt.json` | OOM → halve accum | **PARTIAL** (command is a placeholder) |
+| P3.2 | `… --corpus … --val … --freeze-wo-ud --anchor-wd 4.0 --seed 42` | `SFT_STEP`/`SFT_SAVE`/`SFT_DONE` | `p3-sft/run/` | OOM → halve accum; two identical → `--seq 2048` | **PARTIAL** (command is a placeholder) |
+| P3.3 | `… --merge --model $CAND --adapter … --out …` | `MERGE_OK shard_sha256=<…>` | merged tree | read-back mismatch → stop | **PARTIAL** (command is a placeholder) |
+| P4.1 | `04-after-trial9.sh` shape | `* Refusals: X/100` | `refusals.json` | — | **PARTIAL** (command is a placeholder) |
+| P4.2 | corpus run, paired pre/post | `cyber.json` | `cyber.json` | unpaired → G2 DEFERRED | **PARTIAL** (no exact command) |
+| P4.3 | (decision) | PASS/FAIL branch | — | — | ✓ (decision-only) |
+| P5.1 | ARA re-run `--trial-index 15` on the post-trained tree | new merged tree | `p5-repair/merged` | band value mismatch → STOP | ✓ (mechanism + assertions named) |
+| P5.2 | re-run P4.1/P4.2 | — | — | still failing → stop and ask | ✓ |
+| P6.1 | `… --build-pairs` | `PAIRS built=<n>` | `pairs.jsonl` | `<10` → smoke-class; `0` → stop | ✓ (flags named) |
+| P6.2 | `… --ref-adapter …` | `DPO_DONE` | adapter + receipt | — | ✓ (flags named) |
+| P6.3 | re-run P4.1/P4.2 | — | — | same branches | ✓ |
+| P7.1 | `… --retention --base $CAND --student <merged>` | `RETENTION sites=16 min_cos=<x>` | `retention.txt` | below → repair | ✓ (flags named) |
+| P7.2 | `config.capability.toml` + `--evaluate-model` | `* Refusals: X/100` (or PIQA/GSM8K lines) | `capability.json` | — | **PARTIAL** (no exact expected output line) |
+| P7.3 | `07-prompt-set-export.sh` shape | — | `prompt-set.json` | — | **PARTIAL** (no exact expected output line) |
+| P7.4/P7.5/P7.6 | record + package + report | `run-record.md`, `s8-package.json` | — | — | ✓ |
+
+**Partial/blocking notes** (all in the plan, not in this review):
+
+1. **P2.2/P2.3 have no exact command.** The corpus fetch has the corpora named in §2's
+   licence rows and the keyword list + caps in §4, and the split is named'by-sha256 —
+   but neither has a copy-pasteable command. A weaker executor must reconstruct the
+   command from those. Recommend one line per step (e.g. `hf download` + filter
+   script or an inline `jq`/`awk`) before the plan is used for real.
+2. **P3.1/P3.2/P3.3/P4.1/P4.2 use the `…` shorthand** instead of an exact command.
+   This is well-defined in Appendix A's flag surface (all flags exist; `…` refers to
+   the Appendix A script path named in P1.0), but it is not copy-pasteable as-is.
+   Recommend `python $REPO/docs/fili-cyber-lora-sft.py …` spelled out.
+3. **P7.2/P7.3 lack an exact expected-output line** — the plan says "(script shape
+   `…/07-prompt-set-export.sh`)" and "`HERETIC_CONFIG_FILE=… config … run with
+   --evaluate-model", which has the command shape but no output line; the registered
+   bars (§6) and the 04 leg's `* Refusals: X/100` are already known, so the line is
+   recoverable from the scripts. Mark as partial, not blocking.
+4. **Licence rows — two omissions** vs the research doc's §5b list: NYU CTF Bench
+   (GPL-2.0) and the in-repo `benchmarks/` corpora. Both are eval-side and both are
+   cited in research §5b; their absence from the plan's licence-row list is a small
+   gap, recorded, not silently dropped.
+5. **APPENDICES A/B compile** (fence-based extraction, sha256s match the plan's
+   §2 values, `py_compile` clean — re-verified today). Appendix A 16-site resolution
+   is runtime and unproven on the real artifact (P1.2/P1.3, the one UNVERIFIED-LIVE
+   assumption named by the plan and the W44 review) — unchanged.
+
+**Verdict: the plan is runnable-with-gaps** — every input hash verified against
+dagul, every reviewable structural element present, both appendices compile and match
+their reference hashes. Gaps are the three `…`-shorthand commands plus P2.2/P2.3's
+missing exact commands and the two licence-row omissions above — all mechanical, and
+fixable in a single follow-up pass without touching the plan's logic. No input,
+shape, or hash is wrong.

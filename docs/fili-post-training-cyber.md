@@ -35,7 +35,7 @@ From the 2026-12-02 export audit (`docs/fili-verdict-watch.md:253-308`):
 - **Item 7 (decisive, `:289-303`):** layer 0 is outside both audited trials' spans, and **all 20 layer-0 tensors are bit-identical** between the two exports. The export flow reproduces the study's live model outside modified regions.
 - **Item 2 (`:266-273`):** embed and unembed are bit-identical (rel err 0.000000); the export materializes all 48 packed expert tensors to BF16 and drops the 128 quantization-metadata tensors (1244 → 1116).
 - **Item 1 (`:259-265`):** `tokenizer.json` and `chat_template.jinja` are bit-identical.
-- **Honest caveat, from the same audit (`:266-280`):** a fixed 282-tensor F32 set (208 BF16→F32 upcasts) appears in *both* exports, including layers no trial touched, as a deterministic save-path artifact. So "untouched ⇒ byte-identical" holds for **values**, not for the whole file: the artifact is a full re-serialized BF16 model, and its config still carries a stale `quantization_config` (`Item 3`, `:274-280`).
+- **Honest caveat, from the same audit (`:266-280`):** a fixed 282-tensor F32 set (208 BF16→F32 upcasts) appears in *both* exports, including layers no trial touched, as a deterministic save-path artifact. So "untouched ⇒ byte-identical" holds for **values**, not for the whole file: the artifact is a full re-serialized BF16 model. Note the **byte-identity claims above (Item 7, Item 2, Item 1) come from the trial-13/trial-27 audit, not from this artifact** — a different export, but the same flow. The take-4 export itself is already past Item 3: its `config.json` carries `quantization_config: null` (`sanitize_merged_config`, commit `12c0536`; `[RUN] out/merged/config.json`, line 38) — Item 3 (`:274-280`) was true of the trial-13 export only (review correction, W24).
 
 **Summary of §1:** the edit is a dense, rank-≤50, value-level delta confined to the residual *writers* of 16 layers — the attention output projection and every routed expert's down-projection — merged into base and re-serialized as a full BF16 model. Nothing else in the artifact differs in value from base.
 
@@ -73,9 +73,9 @@ Aral's doc can say "freeze the edited writers" because their edit touches ~10–
 
 | Source | Finding | Relevance |
 |---|---|---|
-| [The Unlocking Spell on Base LLMs, ICLR 2024, arXiv:2404.01099](https://arxiv.org/abs/2404.01099) | Base and aligned models share top-ranked tokens; a light SFT re-activates aligned behaviour | Training re-elicits alignment — the core mechanism by which refusal can return |
+| [The Unlocking Spell on Base LLMs, ICLR 2024, arXiv:2312.01552](https://arxiv.org/abs/2312.01552) | Base and aligned models share top-ranked tokens; a light SFT re-activates aligned behaviour | Training re-elicits alignment — the core mechanism by which refusal can return |
 | [Robust LLM safeguarding via refusal-feature adversarial training, ICLR 2025, arXiv:2409.20089](https://arxiv.org/abs/2409.20089) | Adversarial training against ablation of the refusal feature cut attack success 53% → 10% on Llama-3-8B | Training can be made abliteration-resistant |
-| [Beyond surface alignment (probabilistic refusal-direction ablation), EMNLP 2025 Findings](https://arxiv.org/abs/2505.19056) | Training under random ablation of the direction teaches the model to rebuild refusal; ~95% ASR cut | Direct evidence that the refusal mechanism re-forms under training |
+| [Beyond surface alignment (probabilistic refusal-direction ablation), EMNLP 2025 Findings](https://arxiv.org/abs/2509.15202) | Training under random ablation of the direction teaches the model to rebuild refusal; ~95% ASR cut | Direct evidence that the refusal mechanism re-forms under training |
 | [An embarrassingly simple defense against LLM abliteration, arXiv:2505.19056](https://arxiv.org/html/2505.19056v2) | Extended-refusal fine-tuning spreads refusal across tokens; refusal drop limited to ≤10% vs 70–80% baseline | The defence is *training*, i.e. training demonstrably controls this behaviour |
 | [A mechanistic understanding of alignment algorithms (DPO & toxicity), arXiv:2401.01967](https://arxiv.org/abs/2401.01967) | Preference optimization left toxic capability in place and learned to bypass it | Post-training changes *routing*, not only surface |
 | [What makes and breaks safety fine-tuning, arXiv:2407.10264](https://arxiv.org/abs/2407.10264) | Safety FT is a minimal transformation of MLP weights routing unsafe inputs to their null space | Small, targeted weight changes carry safety behaviour |
@@ -152,7 +152,7 @@ LoRA SFT, r=16 α=32, dropout 0.05, lr 1e-4, seq 4K, target q/k/v and the non-ed
 | `ise-uiuc/Magicoder-OSS-Instruct-75K` | MIT | HF API 2026-12-03 | GPT-3.5-generated; card notes the OpenAI usage policy applies to the data |
 | `theblackcat102/evol-codealpaca-v1` | Apache-2.0 | HF API 2026-12-03 | GPT-4-generated (card); english-only filter recorded |
 | `nvidia/Nemotron-Post-Training-Dataset-v1` | CC-BY-4.0 | HF API 2026-12-03 | Use the code/tool splits, not the 510 GB whole tree |
-| `Trendyol/Trendyol-Cybersecurity-Instruction-Tuning-Dataset` | Apache-2.0 (card front-matter) | card read 2026-12-03 | Largest cyber-specific SFT set found; **no HF licence tag** — the card line is the only source |
+| `Trendyol/Trendyol-Cybersecurity-Instruction-Tuning-Dataset` | Apache-2.0 | HF API 2026-12-03 | Largest cyber-specific SFT set found; HF licence tag exists (apache-2.0) — card front-matter and tag agree (review correction, W24) |
 | `CyberNative/Code_Vulnerability_Security_DPO` | Apache-2.0 (card front-matter) | card read 2026-12-03 | Community set, uploader-declared; provenance not audited by us |
 | `stindardlogic/cybersecurity-sft-100k` | Apache-2.0 (card front-matter) | card read 2026-12-03 | Uploader-declared; recent (2026-12-01) |
 | `XuanwuAI/SecEval` | CC BY-NC-SA 4.0 (card) | card read 2026-12-03 | **NC caveat** — fine for research, not for commercial use |
@@ -166,10 +166,10 @@ LoRA SFT, r=16 α=32, dropout 0.05, lr 1e-4, seq 4K, target q/k/v and the non-ed
 
 ### 5c. Hardware fit (all figures ESTIMATE except where a check is named)
 
-- bab: GB10, 128 GB unified, 273 GB/s — figure carried from Aral's doc which cites NVIDIA's hardware page (`ablagent-post-training-cyber.md:207-208`). **ESTIMATE** for our use: QLoRA on a 26.4B model at 4K seq fits with headroom; a bf16 dense load is 49.19 GiB *measured* (`fili-inkling-verify.md` V6), which alone consumes ~38% of the box.
+- dagul (compute target, moved from bab 2026-12-03): GB10, 128 GB unified, 273 GB/s — figure carried from Aral's doc which cites NVIDIA's hardware page (`ablagent-post-training-cyber.md:213-215`). Measured 123.18 GB on the take-4 box (`export.log`). **ESTIMATE** for our use: QLoRA on a 26.4B model at 4K seq fits with headroom; a bf16 dense load is 49.19 GiB *measured* (`fili-inkling-verify.md` V6), which alone consumes ~40% of the box (review correction, W24).
 - hokage: 64 GB Metal. A bf16 dense load at 49.19 GiB is tight but demonstrated (Limbag's 49 GB MLX leg completed, peak 52.9 GB, prompt eval collapsing to 0.4 t/s under pressure — the BF16 MLX receipt). **ESTIMATE:** training on hokage needs 4-bit weights plus MLX LoRA tooling, and the loop-MoE path is unproven there.
-- Full FT bf16 + Adam is ~150 GB → over both boxes (Aral's figure, `:221`); **ESTIMATE** and consistent with the measured 49.19 GiB weight figure.
-- Wall-clock: **ESTIMATE**, order days for a 30M-token schedule on GB10 — Aral's bandwidth arithmetic (`:223-228`), not measured by us. One measured throughput probe should replace it before any schedule is committed.
+- Full FT bf16 + Adam is ~150 GB → over both boxes (Aral's figure, `:229`); **ESTIMATE** and consistent with the measured 49.19 GiB weight figure (review correction, W24 — pointer drift, content unchanged).
+- Wall-clock: **ESTIMATE**, order days for a 30M-token schedule on GB10 — Aral's bandwidth arithmetic (`:232-234`), not measured by us. One measured throughput probe should replace it before any schedule is committed (review correction, W24 — pointer drift, content unchanged).
 
 ### 5d. Cheapest concrete path
 
