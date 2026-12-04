@@ -53,15 +53,13 @@ support until Giling's feasibility verdict lands.
   - EXL3 numerics vs BF16: KL/delta must be reported, not rounded
 - no unverified performance claims
 
-## 4. Proposed artifact naming (proposal, not decided)
+## 4. Artifact naming — DECIDED (dani, 2026-12-04)
 
-`dakeldani/Qwen4-35B-A3B-heretic` (following Inkling pattern `dakeldani/<Base>-heretic`).
-Alternative: `dakeldani/Qwen4-35B-A3B-exl3-heretic` if the EXL3 format marker should be explicit.
-No HF org; namespace `dakeldani/…` per standing decision (2026-11-28).
+`dakeldani/Qwen4-35B-A3B-filibustero` — the `-filibustero` suffix is the standing rule for published weights, never `-heretic`, from now on. No HF org; namespace `dakeldani/…` per standing decision (2026-11-28).
 
 ## 5. fili-cyber handoff inputs
 
-- weight pointer: `dakeldani/Qwen4-35B-A3B-heretic` + sha + file list
+- weight pointer: `dakeldani/Qwen4-35B-A3B-filibustero` + sha + file list
 - hashes (sha256) of the `.exl3` weights
 - notes: EXL3 layout, quant settings, measured KL/delta, base sha, abliteration engine branch
 - text-only scope statement (vision tower carried but unabliterated, unless decided otherwise)
