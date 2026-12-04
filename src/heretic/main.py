@@ -88,7 +88,7 @@ from .config import (
     QuantizationMethod,
 )
 from .evaluator import Evaluator
-from .model import Model, get_model_class
+from .model import Model, get_model_class, restore_unloaded_tensors
 from .modifier import Modifier, load_and_init_modifiers
 from .plugin import Context, is_builtin_plugin
 from .reproduce import (
@@ -1291,6 +1291,18 @@ def run():
                                 model.tokenizer.save_pretrained(save_directory)
                                 if model.processor is not None:
                                     model.processor.save_pretrained(save_directory)
+                                # Restore checkpoint tensors that the loaded model
+                                # dropped (e.g. Qwen4's MTP head): the modification
+                                # never touched them, so copying them from the source
+                                # is exact, and the export stays a complete artifact.
+                                restored = restore_unloaded_tensors(
+                                    model.settings.model, save_directory
+                                )
+                                if restored:
+                                    print(
+                                        f"Restored {len(restored)} unloaded checkpoint tensors from "
+                                        f"[bold]{model.settings.model}[/]."
+                                    )
 
                             print(f"Model saved to [bold]{save_directory}[/].")
 

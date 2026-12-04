@@ -29,7 +29,7 @@ dependencies = [
     "accelerate~=1.15",
     "bitsandbytes~=0.50",
     "datasets~=5.0",
-    "huggingface-hub~=1.33",
+    "huggingface-hub>=2.4.0",
     "immutabledict~=4.3",
     "ipython~=8.39",
     "langdetect~=1.0",
@@ -46,7 +46,7 @@ dependencies = [
     "torch",  # version deliberately unspecified
     "torchvision",  # version deliberately unspecified
     "tqdm~=4.70",
-    "transformers[kernels]>=5.24.1",
+    "transformers[kernels]>=5.26.0",
 ]
 
 [dependency-groups]
@@ -86,7 +86,9 @@ exclude-newer = "7 days"
 # transformers 5.24.1 (which adds the `inkling2_loop` architecture) was published
 # 2026-11-24, inside the rolling 7-day window above. The override is scoped to the
 # single package and can be dropped once 5.24.1 ages out (~2026-12-01T16:11Z).
-exclude-newer-package = { transformers = "2026-11-25" }
+# 5.26.0 (which adds `qwen4_moe`) needs huggingface-hub>=2.4.0 and kernels>=0.19.1
+# — both scoped past the rolling window too (Qwen4 goal).
+exclude-newer-package = { transformers = "2026-12-05", kernels = "2026-12-05", huggingface-hub = "2026-12-05" }
 
 [tool.uv.sources]
 # One lock, both worlds. The macOS/CPU index is the default; Linux aarch64 (the GB10

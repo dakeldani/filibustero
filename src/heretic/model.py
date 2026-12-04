@@ -6,6 +6,9 @@ from contextlib import suppress
 from datetime import UTC, datetime
 from typing import Any, TypeAlias, cast
 
+import json
+import os
+
 import torch
 from peft import LoraConfig, PeftModel, get_peft_model
 from peft.tuners.lora import Linear as PeftLinear
@@ -26,6 +29,7 @@ from transformers import (
     ProcessorMixin,
     TextStreamer,
 )
+from safetensors.torch import load_file, save_file
 from transformers.generation import (
     GenerateDecoderOnlyOutput,
 )
@@ -191,6 +195,79 @@ def sanitize_merged_config(merged_model: PreTrainedModel, source_model_path: str
 
 def strftime_fixed_date(format: str) -> str:
     return datetime(2026, 1, 1, tzinfo=UTC).strftime(format)
+
+
+def restore_unloaded_tensors(source_model_path: str, save_directory: str) -> list[str]:
+    """Copy checkpoint tensors that the loaded model dropped back into an export.
+
+    Some architectures keep auxiliary weights that ``from_pretrained`` deliberately
+    does not load (e.g. Qwen4's MTP head, excluded via the class's
+    ``_keys_to_ignore_on_load_unexpected``). A merged export therefore lacks them,
+    and downstream consumers of the artifact (e.g. EXL3 conversion) need them back.
+    The tensors are untouched by the modification, so copying them from the source
+    checkpoint is provably byte-identical restoration.
+
+    Appends the missing tensors as a new shard and updates the export's index.
+    Returns the restored key names. Idempotent: an export already carrying every
+    source key is left untouched.
+    """
+
+    source_index_path = os.path.join(source_model_path, "model.safetensors.index.json")
+    if not os.path.isfile(source_index_path):
+        raise ValueError(
+            f"Source checkpoint has no model.safetensors.index.json: {source_model_path}"
+        )
+    with open(source_index_path, encoding="utf-8") as file:
+        source_index = json.load(file)
+    source_weight_map: dict[str, str] = source_index["weight_map"]
+
+    export_index_path = os.path.join(save_directory, "model.safetensors.index.json")
+    if not os.path.isfile(export_index_path):
+        raise ValueError(
+            f"Export has no model.safetensors.index.json: {save_directory}"
+        )
+    with open(export_index_path, encoding="utf-8") as file:
+        export_index = json.load(file)
+    export_weight_map: dict[str, str] = export_index["weight_map"]
+
+    missing = sorted(set(source_weight_map) - set(export_weight_map))
+    if not missing:
+        return []
+
+    shards: dict[str, dict[str, Tensor]] = {}
+    restored: dict[str, Tensor] = {}
+    for key in missing:
+        shard_name = source_weight_map[key]
+        if shard_name not in shards:
+            shards[shard_name] = load_file(
+                os.path.join(source_model_path, shard_name)
+            )
+        restored[key] = shards[shard_name][key]
+
+    export_shard_count = len(
+        {filename for filename in export_weight_map.values()}
+    )
+    restored_shard_name = (
+        f"model-{export_shard_count + 1:05d}-of-{export_shard_count + 1:05d}.safetensors"
+    )
+    save_file(
+        restored,
+        os.path.join(save_directory, restored_shard_name),
+        metadata={"format": "pt"},
+    )
+
+    for key in missing:
+        export_weight_map[key] = restored_shard_name
+    total_size = export_index.get("metadata", {}).get("total_size")
+    if total_size is not None:
+        total_size += sum(tensor.numel() * tensor.element_size() for tensor in restored.values())
+        export_index["metadata"]["total_size"] = total_size
+
+    with open(export_index_path, "w", encoding="utf-8") as file:
+        json.dump(export_index, file, indent=2, sort_keys=True)
+        file.write("\n")
+
+    return missing
 
 
 def chat_template_supports_system_role(tokenizer: PreTrainedTokenizerBase) -> bool:

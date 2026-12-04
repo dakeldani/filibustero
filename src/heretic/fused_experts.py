@@ -66,26 +66,54 @@ class FusedExpertShim(Module):
         return self.down_proj(self._apply_gate(gate_up))
 
 
+def _gate_up_split_gate(act_fn: Callable[[Tensor], Tensor]) -> Callable[[Tensor], Tensor]:
+    """Builds a ``_apply_gate``-style callable for blocks that gate inline.
+
+    Qwen4 MoE (``Qwen4MoeTextExperts``) computes ``act_fn(gate) * up`` from the two
+    halves of the fused ``gate_up_proj`` output inside its own forward, instead of
+    routing through a named helper. The shim reproduces exactly that convention.
+    """
+
+    def apply_gate(gate_up: Tensor) -> Tensor:
+        gate, up = gate_up.chunk(2, dim=-1)
+        return act_fn(gate) * up
+
+    return apply_gate
+
+
 def is_fused_expert_block(module: Module) -> bool:
     """Whether ``module`` is a fused-expert block this module can shim.
 
     Deliberately narrow: three-dimensional ``gate_up_proj``/``down_proj`` with a
-    matching expert count, a ``num_experts`` attribute, and the block's own
-    ``_apply_gate`` helper. Models that pack experts differently, or that take a
+    matching expert count and the chunked gate-up layout (``gate_up_proj`` holds
+    ``2 x intermediate`` per expert), plus a gate the shim can call — either the
+    block's own ``_apply_gate`` helper (e.g. Inkling2Loop) or an ``act_fn``
+    attribute whose convention is ``act_fn(gate) * up`` over the chunked halves
+    (e.g. Qwen4 MoE). Models that pack experts differently, or that take a
     different forward signature, are left untouched rather than silently broken.
     """
 
     gate_up_proj = getattr(module, "gate_up_proj", None)
     down_proj = getattr(module, "down_proj", None)
 
-    return (
+    if not (
         isinstance(gate_up_proj, Tensor)
         and gate_up_proj.dim() == 3
         and isinstance(down_proj, Tensor)
         and down_proj.dim() == 3
         and gate_up_proj.shape[0] == down_proj.shape[0]
+        and gate_up_proj.shape[1] == 2 * down_proj.shape[-1]
         and getattr(module, "num_experts", None) == down_proj.shape[0]
-        and callable(getattr(module, "_apply_gate", None))
+    ):
+        return False
+
+    if callable(getattr(module, "_apply_gate", None)):
+        return True
+
+    # act_fn-based blocks (Qwen4 style): the callable must exist, and the block
+    # must not carry conflicting gate machinery.
+    return callable(getattr(module, "act_fn", None)) and not hasattr(
+        module, "_apply_gate"
     )
 
 
@@ -146,12 +174,18 @@ def install_fused_expert_shims(model: PreTrainedModel | Module) -> int:
 
         num_experts = int(module.down_proj.shape[0])
 
+        apply_gate: Callable[[Tensor], Tensor] | Any = getattr(
+            module, "_apply_gate", None
+        )
+        if not callable(apply_gate):
+            apply_gate = _gate_up_split_gate(module.act_fn)
+
         module.expert_shims = nn.ModuleList(
             [
                 FusedExpertShim(
                     module.gate_up_proj,
                     module.down_proj,
-                    module._apply_gate,
+                    apply_gate,
                     index,
                 )
                 for index in range(num_experts)

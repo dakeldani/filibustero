@@ -179,6 +179,115 @@ def _build_model(generator: torch.Generator) -> Model:
     return model
 
 
+class _QwenStyleFusedExpertBlock(nn.Module):
+    """Stand-in for ``Qwen4MoeTextExperts``: same fused layout, inline gate.
+
+    Qwen4 MoE has no ``_apply_gate`` helper — its forward chunks the fused
+    ``gate_up_proj`` output and applies ``act_fn(gate) * up`` directly. The shim
+    must recognize and reproduce this convention (gap map GAP-1).
+    """
+
+    def __init__(self, generator: torch.Generator) -> None:
+        super().__init__()
+        self.num_experts = EXPERTS
+        self.gate_up_proj = nn.Parameter(
+            torch.randn(EXPERTS, 2 * INTERMEDIATE, HIDDEN, generator=generator)
+        )
+        self.down_proj = nn.Parameter(
+            torch.randn(EXPERTS, HIDDEN, INTERMEDIATE, generator=generator)
+        )
+        self.gate = nn.Linear(HIDDEN, EXPERTS, bias=False)
+        self.act_fn = nn.SiLU()
+
+    def forward(
+        self, hidden_states: Tensor, top_k_index: Tensor, top_k_weights: Tensor
+    ) -> Tensor:
+        final_hidden_states = torch.zeros_like(hidden_states)
+
+        expert_mask = F.one_hot(top_k_index, num_classes=self.num_experts + 1).permute(
+            2, 1, 0
+        )
+        expert_hit = torch.greater(expert_mask.sum(dim=(-1, -2)), 0).nonzero()
+
+        for expert in expert_hit:
+            expert_index = int(expert[0])
+            if expert_index == self.num_experts:
+                continue
+
+            top_k_pos, token_index = torch.where(expert_mask[expert_index])
+
+            current_state = hidden_states[token_index]
+            gate, up = F.linear(current_state, self.gate_up_proj[expert_index]).chunk(
+                2, dim=-1
+            )
+            current_hidden_states = self.act_fn(gate) * up
+            current_hidden_states = F.linear(
+                current_hidden_states, self.down_proj[expert_index]
+            )
+            current_hidden_states = (
+                current_hidden_states * top_k_weights[token_index, top_k_pos, None]
+            )
+            final_hidden_states.index_add_(
+                0, token_index, current_hidden_states.to(final_hidden_states.dtype)
+            )
+
+        return final_hidden_states.to(hidden_states.dtype)
+
+
+class _QwenStyleMoELayer(nn.Module):
+    """Stand-in Qwen4-style layer: experts without a gate helper."""
+
+    def __init__(self, generator: torch.Generator) -> None:
+        super().__init__()
+        self.mlp = nn.Module()
+        self.mlp.experts = _QwenStyleFusedExpertBlock(generator)
+        self.self_attn = nn.Module()
+        self.self_attn.o_proj = nn.Linear(HIDDEN, HIDDEN, bias=False)
+
+    def forward(self, hidden_states: Tensor) -> Tensor:
+        hidden_states = cast(nn.Linear, self.self_attn.o_proj)(hidden_states)
+
+        batch_size, sequence_length, hidden_size = hidden_states.shape
+        flattened = hidden_states.view(-1, hidden_size)
+
+        experts = cast(_QwenStyleFusedExpertBlock, self.mlp.experts)
+        routing_weights = experts.gate(flattened)
+        top_k_weights, top_k_index = routing_weights.topk(TOP_K, dim=-1)
+        top_k_weights = top_k_weights / top_k_weights.sum(dim=-1, keepdim=True)
+
+        output = experts(flattened, top_k_index, top_k_weights)
+        return hidden_states + output.view(batch_size, sequence_length, hidden_size)
+
+
+class _QwenStyleModel(nn.Module):
+    """Minimal Qwen4-shaped model for the act_fn-gate shim tests."""
+
+    def __init__(self, generator: torch.Generator) -> None:
+        super().__init__()
+        self.device = torch.device("cpu")
+        language_model = nn.Module()
+        language_model.layers = nn.ModuleList(
+            [_QwenStyleMoELayer(generator) for _ in range(2)]
+        )
+        inner: Any = nn.Module()
+        inner.language_model = language_model
+        self.model = inner
+
+
+class _LooseFusedExpertBlock(nn.Module):
+    """3-D fused parameters with NEITHER gate convention — must stay unshimmed."""
+
+    def __init__(self, generator: torch.Generator) -> None:
+        super().__init__()
+        self.num_experts = EXPERTS
+        self.gate_up_proj = nn.Parameter(
+            torch.randn(EXPERTS, 2 * INTERMEDIATE, HIDDEN, generator=generator)
+        )
+        self.down_proj = nn.Parameter(
+            torch.randn(EXPERTS, HIDDEN, INTERMEDIATE, generator=generator)
+        )
+
+
 class FusedExpertTests(unittest.TestCase):
     def setUp(self) -> None:
         self.generator = torch.Generator().manual_seed(1234)
@@ -281,6 +390,79 @@ class FusedExpertTests(unittest.TestCase):
         loose.gate_up_proj = nn.Parameter(torch.zeros(EXPERTS, 2, HIDDEN))
         loose.down_proj = nn.Parameter(torch.zeros(EXPERTS, HIDDEN, 2))
         self.assertFalse(is_fused_expert_block(loose))
+
+    def test_qwen4_style_block_without_gate_helper_is_accepted(self) -> None:
+        # Qwen4 MoE gates inline via act_fn; no _apply_gate exists.
+        block = _QwenStyleFusedExpertBlock(self.generator)
+        self.assertFalse(hasattr(block, "_apply_gate"))
+        self.assertTrue(is_fused_expert_block(block))
+
+    def test_qwen4_style_block_with_wrong_gate_up_layout_is_rejected(self) -> None:
+        # The chunk-2 gate-up convention requires gate_up_proj to hold
+        # 2 x intermediate per expert; anything else stays untouched.
+        block = _QwenStyleFusedExpertBlock(self.generator)
+        block.gate_up_proj = nn.Parameter(
+            torch.randn(EXPERTS, INTERMEDIATE, HIDDEN, generator=self.generator)
+        )
+        self.assertFalse(is_fused_expert_block(block))
+
+    def test_qwen4_style_shim_reproduces_the_original_block(self) -> None:
+        model = _QwenStyleModel(self.generator)
+        experts = model.model.language_model.layers[0].mlp.experts
+
+        hidden_states = torch.randn(4, HIDDEN, generator=self.generator)
+        weights = experts.gate(hidden_states)
+        top_k_weights, top_k_index = weights.topk(TOP_K, dim=-1)
+
+        expected = experts(hidden_states, top_k_index, top_k_weights)
+        installed = install_fused_expert_shims(model)
+        self.assertEqual(installed, 2)
+
+        # The original accumulates in the input dtype; the shim in float32, so
+        # compare with a tolerance that absorbs the accumulation order only.
+        self.assertTrue(
+            torch.allclose(
+                experts(hidden_states, top_k_index, top_k_weights),
+                expected,
+                atol=1e-5,
+                rtol=1e-4,
+            )
+        )
+
+    def test_qwen4_style_shim_weights_alias_the_fused_parameters(self) -> None:
+        model = _QwenStyleModel(self.generator)
+        experts = model.model.language_model.layers[0].mlp.experts
+        install_fused_expert_shims(model)
+
+        before = experts.down_proj.detach().clone()
+        shim = experts.expert_shims[1]
+        shim.down_proj.weight.data += 1.0
+
+        # LoRA merges through the shim must land in the checkpoint layout.
+        self.assertTrue(torch.equal(experts.down_proj[1], before[1] + 1.0))
+        self.assertTrue(torch.equal(experts.down_proj[0], before[0]))
+
+    def test_qwen4_style_discovery_exposes_experts_after_install(self) -> None:
+        model = _build_model(self.generator)
+        # Swap one layer's Inkling-style block for the Qwen4-style one: discovery
+        # must still find EXPERTS down projections through the same container path.
+        model.model.model.language_model.layers[1].mlp.experts = (
+            _QwenStyleFusedExpertBlock(self.generator)
+        )
+        self.assertNotIn("mlp.down_proj", model.get_layer_modules(1))
+
+        installed = install_fused_expert_shims(model.model)
+        self.assertEqual(installed, 2)
+
+        modules = model.get_layer_modules(1)["mlp.down_proj"]
+        self.assertEqual(len(modules), EXPERTS)
+
+    def test_gateless_fused_block_is_left_alone(self) -> None:
+        # Fused layout but no gate convention at all: never shimmed.
+        block = _LooseFusedExpertBlock(self.generator)
+        self.assertFalse(is_fused_expert_block(block))
+        self.assertEqual(install_fused_expert_shims(block), 0)
+        self.assertFalse(hasattr(block, "expert_shims"))
 
 
 class LoopedLayerCaptureTests(unittest.TestCase):
