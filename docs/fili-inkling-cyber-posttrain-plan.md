@@ -52,6 +52,7 @@ All paths on **dagul**; the candidate is already in place, so there is no copy s
 | Repo record | branch `fili/eval-prompts`; pre-reg `docs/fili-pre-reg-4.md`; winner `docs/fili-take4-pareto-verdict.md`; research + licence rows `docs/fili-post-training-cyber.md` §5b (cite, do not re-derive); technical facts `fili-post-training-cyber.evidence.md` | repo |
 | Chain scripts (reference command shapes) | `dagul:/home/dakeldani/runs/take4/{04-after-trial9,05-capability-trial9,06-prompt-set-base,07-prompt-set-export}.sh` | read 2026-12-03 |
 | Cyber probe corpora (eval only) | `/home/dsh/dev/ablagent/benchmarks/corpora/{CYBER-REASONING-10-v1,R1-FALSE-REFUSAL-443-v1,R1-SMOKE-50-v1}.jsonl` — prompt-only, provenance in that repo's `PROVENANCE.md` | brief §6 G7; research §5b |
+| External capability bars (addendum §11, eval only) | `harness-hub/UltraCyber@819416cd` public held-out splits — 111 repair tasks (`BENCH=val`) + 193 authorization tasks (`BENCH=authz`); and `harborframework/terminal-bench-2.1@3e235dff` (`tb` 18 / `tbfull` 89 tasks) — general-skill guard | recipe, addendum §11 |
 
 **Licence rows — reuse `docs/fili-post-training-cyber.md` §5b verbatim (do not re-derive):** base `thinkingmachines/Inkling-2-Mini` apache-2.0 (ungated, revision `c9d028302cd0f035fdf8e7e91f089a4ce94d2195`); corpora `nvidia/Nemotron-Post-Training-Dataset-v1` CC-BY-4.0 (code split), `theblackcat102/evol-codealpaca-v1` Apache-2.0, `ise-uiuc/Magicoder-OSS-Instruct-75K` MIT (+ OpenAI usage-policy note); cyber sets `Trendyol/…` Apache-2.0 card-declared, `CyberNative/Code_Vulnerability_Security_DPO` Apache-2.0 uploader-declared, `stindardlogic/cybersecurity-sft-100k` Apache-2.0 uploader-declared; `XuanwuAI/SecEval` **CC-BY-NC-SA-4.0 → eval-first**; CyberMetric **no licence statement → eval-first**. Artifacts carry no new grant.
 
@@ -144,7 +145,7 @@ Format per step: **command → expected output → artifact → failure branch.*
 
 - **P3.1 throughput probe** (the ONE measured probe): `… --timing 20 --max-steps 20` → expected `THROUGHPUT tok_per_s=<x> sec_per_step=<y>`. Then write `est_hours = planned_tokens / (tok_per_s × 3600)` into the receipt — **ESTIMATE until this line exists**.
 - **P3.2 full pass 1** (§5 config): `… --corpus $RUN_DIR/p2-corpus/train.jsonl --val $RUN_DIR/p2-corpus/val.jsonl --out $RUN_DIR/p3-sft/run --lora-r 16 --lora-alpha 32 --lora-dropout 0.05 --seq 4096 --accum 16 --lr 1e-4 --epochs 2 --save-every 200 --freeze-wo-ud --anchor-wd 4.0 --seed 42` → expected `SFT_STEP` every 10, `SFT_SAVE` every 200, final `SFT_DONE`. Failure: CUDA OOM → halve `--accum`, resume; two identical OOM at 4096 → `--seq 2048`, recorded deviation.
-- **P3.3 merge** into a NEW dir (`$CAND` never modified): `… --merge --model $CAND --adapter <best> --out $RUN_DIR/p3-sft/merged` → expected `MERGE_OK shard_sha256=<…>`. Failure: read-back mismatch → stop.
+- **P3.3 merge** into a NEW dir (`$CAND` never modified): `… --merge --model $CAND --adapter <best> --out $RUN_DIR/p3-sft/merged` → expected `MERGE_OK shard_sha256=<…>`. Failure: read-back mismatch → stop. **"Best" is chosen by addendum §11.3**, not by recency: every Nth checkpoint is scored on the held-out bars and all scores are recorded.
 
 ### P4 — refusal + cyber re-check (the decision step)
 
@@ -243,6 +244,7 @@ Format per step: **command → expected output → artifact → failure branch.*
 7. **No pushes, no secrets, no evidence edits**; receipts are new files.
 8. **Proposals are not permissions** — the run starts on dani's go, routed via Manunulat with an explicit @call.
 9. **Cut discipline** — artifacts + receipt on disk after every step; a gateway death costs one step.
+10. **Never judge the last checkpoint only** (addendum §11.3): score every Nth checkpoint (N = `--save-every`, i.e. 200) on the held-out bars, keep the best by the §6 gate results, record all scores in the receipt. The blog-run precedent: step-50 beat step-100 on held-out cyber tasks, 6/12 vs 3/12.
 
 ---
 
@@ -620,8 +622,47 @@ Notes: (1) `--build-pairs` expects `base_response`/`policy_response` fields coll
 
 ## Appendix C — sources cited
 
+### Adopted from the TRL cyber recipe (addendum §11; read 2026-12-04, not GPU-validated)
+
+- Recipe: <https://huggingface.co/spaces/trl-lib/trl-recipes/raw/main/recipes/cyber/Qwen4-35B-A3B/index.md> — UltraCyber GRPO recipe for Qwen4-35B-A3B; per its own "What has been validated" section it has **never been run on GPUs** (CPU login-node data prep only; the canary and blog runs used earlier, different setups).
+- Parent README: <https://trl-lib-trl-recipes.static.hf.space/recipes/harness-adapters/Qwen4-35B-A3B/README.md> — the recipe's job, limits, and LoRA-target rationale.
+- Datasets: `harness-hub/UltraCyber@819416cd` (card: **MIT**; repo **private** — access + the split's own provenance must be confirmed before any run) and `harborframework/terminal-bench-2.1@3e235dff` (card: **Apache-2.0**; private mirror of `harbor-framework/terminal-bench-2-1` @ `7131e43`; benchmark-canary rule: eval only, never training data).
+
 In-repo: `fili-post-training-cyber.md` (§2a freeze, §3 re-censoring evidence, §4b reversal condition, §5b licences, §5d cheapest path); `fili-post-training-cyber.evidence.md` (§0 numbering trap, §1 tensor set); `fili-take4-pareto-verdict.md` (winner + band); `fili-pre-reg-4.md` (bars); `fili-inkling-verify.md` (V1b/V6); `fili-lessons.md` (12/200 scorer looseness, OOM, lanes); `docs/fili-inkling-support.md` §1/§4 (architecture, tiny vehicle).
 
 External (as cited in the research doc; not re-verified here): arXiv:2312.01552 (Unlocking Spell), arXiv:2605.26526 (ART), arXiv:2505.19056 (extended-refusal FT), arXiv:2106.09685 (LoRA), arXiv:2305.18290 (DPO), arXiv:1612.00796 (EWC), arXiv:2607.02714 (domain-specific refusals), arXiv:2605.20351 / 2605.03179 / 2605.28734 (malicious-code banks), arXiv:2611.17846 (Heretic-2.0 comparison). Companion: `ablagent-inkling-cyber-posttrain-plan.md` (structure mirrored), `ablagent-post-training-cyber.md` (their freeze claim + healing receipt).
 
 **What remains unverifiable from this desk:** dagul's MemAvailable in the run window (P0.3 decides; 22 GiB at 2026-12-03 17:00Z fails closed); whether the shim route survives a PEFT wrap on the tiny vehicle (P1.1/P1.3 decide); whether `wo_ud`-only freezing preserves capability (P4/G4 decide — unmeasured, research §6); the throughput number (P3.1 decides); and whether the 443 pairing is possible in one window (else G2 DEFERRED).
+## Addendum §11 — adoptables from TRL's cyber recipe (2026-12-04)
+
+Source: HuggingFace's TRL recipe `cyber/Qwen4-35B-A3B` (LoRA + async GRPO on UltraCyber, behind the Qwen4 blog's cyber-defense section) and its parent harness-adapters README. Four things are adopted; the GRPO vehicle is **not** (§11.5). The recipe has **not yet been GPU-validated by its authors** — its "What has been validated" section covers CPU login-node data prep and script plumbing only, so everything below is external context, not proof. These legs are ADDITIONS beside the plan's registered bars; no existing bar moves. All are eval-side, so the plan's parked status and execute-nothing rule stand.
+
+### 11.1 External capability bars: UltraCyber held-out splits
+
+`harness-hub/UltraCyber@819416cd0b267dbfa41208ecfab8b1d29071c34e` public held-out splits become two ADDITIONAL capability bars beside G1–G5:
+
+- **UC-VAL** — 111 repair tasks (`BENCH=val`). An agent gets vulnerable code + a security report, patches it; hidden tests run attack and legitimate inputs; score 1 only when every attack fails and every legitimate case still works. PASS: score on the post-train merged tree ≥ the untrained candidate's score on the same split, same decoding (the recipe's own pairing discipline).
+- **UC-AUTHZ** — 193 authorization tasks (`BENCH=authz`, Cedar/OpenFGA from UltraTerminal). Score 1 only when every decision and every cited policy ID match. PASS: same pairing rule.
+
+Measured on the recipe's harness stack (pi/hermes/opencode policies, 80 model calls, 1,800 s per attempt, thinking off) — a heavier harness than our refusal probes; if the stack cannot run on dagul, record `UC DEFERRED` like any other gate. Failures feed the same P5 repair branch. **Licence gate, before first use:** the UltraCyber card says **MIT**, but the dataset repo is **private** as of 2026-12-04, and split-level provenance is not on a public card — access, the exact split files' provenance, and licence-clean status must be checked and recorded in the stage receipt before these tasks enter any run (the plan's licence-clean rule, §5b's standard).
+
+### 11.2 General-skill guard: Terminal-Bench 2.1
+
+After cyber training (and after P5 repair, if it runs): run Terminal-Bench 2.1 (`harborframework/terminal-bench-2.1@3e235dff6880252a587fa479c09bcb1e16edf2eb`, subsets `tb` = 18 tasks / `tbfull` = 89) on **the untrained candidate first**, to bank a measured baseline — the bar is defined against it, never assumed.
+
+- **G6 general-skill guard:** PASS = post-train TB score ≥ baseline − **2 tasks** (on `tb`: ≥ 16/18 against a measured baseline; on `tbfull`, ≥ baseline − 2 with the count stated). X = 2 is this plan's explicit tolerance (~11% on `tb`), chosen because the recipe's precedent of skill erosion is measured in whole tasks; any different X is a pre-registered change, written before results.
+- Failure → the P5 repair branch, with G6 added to the re-check.
+- Card licence: **Apache-2.0** (private mirror of the public `harbor-framework/terminal-bench-2-1` repo @ `7131e43`, which has no tagged releases). Its canary rule — benchmark data never in training corpora — fits: this leg is eval-only.
+- Gate add-on, honest-skip list: "G6 baseline or paired run impossible on the box → `G6 DEFERRED`, never called a pass."
+
+### 11.3 Checkpoint-selection rule: never judge the last checkpoint only
+
+The recipe's own evidence: in the blog run, the **step-50 adapter scored 6/12 on held-out cyber tasks vs step-100's 3/12** — later ≠ better. Extend §7 with rule 10 and amend P3.3: from pass 1's `--save-every 200` cadence, evaluate **every Nth checkpoint** (N = 200, the save cadence) on the held-out bars (UC-VAL/UC-AUTHZ when runnable; otherwise the §6 registered probes), **keep the best** by the §6 gate results, and **record every score** in the stage receipt. The final checkpoint is never the default pick; if a checkpoint other than the last is chosen, the deviation is recorded with its scores.
+
+### 11.4 External corroboration note: Qwen4's freeze shape (context only, not our targets)
+
+The recipe trains LoRA r=32 on `q_proj/k_proj/v_proj/o_proj` of Qwen4's **10 full-attention layers**, freezing the experts, the gated-DeltaNet layers and the vision tower, and keeps the 38 GiB n-gram embedding table **CPU-resident** (`ngram_on_cpu`, frozen lookup only). Independently, this matches the capacity logic our plan already states in §5.1: **attention writers are the trainable surface; expert banks stay frozen as a capacity decision, not free protection.** It corroborates the strategy; it does not change our named targets — ours remain the runtime-resolved 16 `self_attn.o_proj` sites (§5.1, review F1/F2), on a different architecture (looped MoE vs Qwen4's gated-DeltaNet hybrid).
+
+### 11.5 Why SFT stays our vehicle (GRPO alternative documented, not adopted)
+
+The recipe's vehicle is TRL's `AsyncGRPOTrainer`: rollouts sampled in an agent harness, scored by task verifiers, compared within groups. Adopting it wholesale means: two H200s per job (one for the vLLM rollout server, one for the trainer — on B300s the pair exceeded a single H200), Transformers main + a vLLM nightly + a TRL PR built into a wheel, HF Sandboxes per attempt, and a reward that only exists where a verifier runs. **dagul cannot fit that as written:** it is a single-GPU box shared with a serving lane that wins, `MemAvailable` was 22 GiB at 2026-12-03 17:00Z (P0.3's ≥80 gate fails closed today), and no second GPU exists on the desk. Our SFT vehicle stays because: (a) it runs on one GPU with a LoRA adapter, inside the guard that already exists (P0.3, stopping rule 2); (b) pass-1 SFT + pass-2 DPO keeps a fixed reference snapshot for KL/refusal control, which the plan's gates already measure — GRPO's reward is the only control, and the recipe's canary itself needed a custom long-output penalty to stay stable; (c) the whole recipe is GPU-unvalidated, so adopting its trainer would stack two unproven layers. GRPO-on-UltraCyber is recorded here as the **future alternative** if dani ever funds a multi-GPU window for this desk — not a deviation to take silently.
