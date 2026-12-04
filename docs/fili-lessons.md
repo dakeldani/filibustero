@@ -298,3 +298,22 @@ rule that prevents it. Living document — append, do not rewrite.
     the box. Rule: when the compute target changes, read the new box's interpreter, venv
     shape and `site-packages` before writing any command; reuse the env that produced the
     artifact, never rebuild it.
+
+44. **Check upstream AND the pinned fork for feature support — same-day merges can
+    still miss the pin.** The Qwen4 feasibility check (2026-12-04) found upstream
+    exllamav3 gained full `Qwen4ExpForConditionalGeneration` support on 2026-08-31
+    (c8a46e82e) while the MiaAI-Lab fork's pinned main 63b32f0 — committed the same
+    day, from an 08-25 squashed base — carries no qwen4 files at all; trusting
+    "the fork is recent" would have dead-ended the first build. Cost: none (checked
+    both before committing the method). Rule: a feasibility verdict quotes both
+    upstream's merge date and the pinned revision's actual file tree, never one alone.
+
+45. **exllamav3 resolves architectures by exact `architectures[0]` string match, and
+    a config rewrite is the sanctioned bypass.** The loader (`model/config.py`
+    L288–294) asserts `architectures[0]` ∈ `ARCHITECTURES`; no aliasing, no fuzzy
+    match. A checkpoint declaring `Qwen4MoeForConditionalGeneration` against a
+    registry of `Qwen4ExpForConditionalGeneration` needs either a registry alias in
+    code or a one-key rewrite of the converted dir's `config.json` — the rewrite is
+    zero-engine-code and happens in the quant step, so the upstream run never has to
+    care. Cost: none. Rule: when arch strings differ between checkpoint and engine,
+    prefer remapping the artifact's config over patching the loader.
