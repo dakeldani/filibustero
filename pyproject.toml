@@ -38,6 +38,7 @@ dependencies = [
     "optuna~=5.0",
     "peft~=0.21",
     "psutil~=7.2",
+    "tiktoken~=0.12",
     "py-cpuinfo~=9.0",
     "pydantic-settings~=2.15",
     "questionary~=2.1",
