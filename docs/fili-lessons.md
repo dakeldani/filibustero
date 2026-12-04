@@ -317,3 +317,28 @@ rule that prevents it. Living document — append, do not rewrite.
     zero-engine-code and happens in the quant step, so the upstream run never has to
     care. Cost: none. Rule: when arch strings differ between checkpoint and engine,
     prefer remapping the artifact's config over patching the loader.
+
+46. **A 113.7 GB model load on dagul's 123 GB unified memory needs swap, not just
+    free RAM.** The transformers loader stages the full checkpoint in host RAM before
+    weights land on CUDA (unified = same pool), so peak demand ≈ 2× model size against
+    123 GB physical; three load attempts were OOM-killed by the kernel at ~55/1308
+    weights even with `free` reporting 119 GB available — the GB10 driver holds most
+    of the pool invisibly to the zone counters (CUDA `mem_get_info` showed 6.9 GiB
+    free while `/proc` claimed 119 GB), and the kernel OOMs instead of reclaiming.
+    A 64 GB swapfile let the same load finish cleanly in ~21 min (CUDA resident,
+    8.5 GiB free after). Cost: ~40 minutes of debugging plus one dead-forensics
+    roundtrip. Rule: on dagul, any model load approaching ~2× physical memory gets a
+    big swapfile first (`/swapextra.img`, persisted in fstab), and `free`'s
+    "available" is not the number to trust there — check `torch.cuda.mem_get_info`.
+
+47. **A `trust_remote_code` tokenizer silently requires deps the engine never
+    declared.** Qwen4's repo ships only a remote-code tokenizer class (`auto_map` →
+    `tokenization_qwen4.Qwen4Tokenizer`, no native serialization), so the engine's
+    `AutoTokenizer` load failed twice: first on missing `tiktoken` (undeclared in
+    pyproject), then on missing `xgrammar` (imported by the remote module, found only
+    at import time via `check_imports`). Both are now declared and the engine passes
+    `trust_remote_code=True` on tokenizer/processor loads (067388c). Cost: two
+    failed smoke probes on dagul. Rule: when pinning a repo whose tokenizer is
+    remote-code-only, read the module's imports up front and add them to pyproject —
+    `check_imports` errors name the package, but only after the transfer roundtrip.
+
