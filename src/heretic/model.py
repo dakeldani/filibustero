@@ -328,6 +328,9 @@ class Model:
             PreTrainedTokenizerBase,
             AutoTokenizer.from_pretrained(
                 settings.model,
+                # Qwen4-style repos ship only a custom (remote-code) tokenizer
+                # class; trust_remote_code permits, never forces, its use.
+                trust_remote_code=True,
                 **self.revision_kwargs,
             ),
         )
@@ -337,6 +340,7 @@ class Model:
         if get_model_class(settings.model) == AutoModelForImageTextToText:
             self.processor = AutoProcessor.from_pretrained(
                 settings.model,
+                trust_remote_code=True,
                 **self.revision_kwargs,
             )
 
