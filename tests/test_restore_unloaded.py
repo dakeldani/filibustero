@@ -12,6 +12,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import torch
 from safetensors.torch import save_file
@@ -103,6 +104,21 @@ class RestoreUnloadedTensorsTests(unittest.TestCase):
         self.assertEqual(set(tensors), {"mtp.fc.weight", "mtp.eh_proj.weight"})
         for name, tensor in self.mtp_tensors.items():
             self.assertTrue(torch.equal(tensors[name], tensor))
+
+    def test_accepts_a_hub_repo_id_resolved_from_cache(self) -> None:
+        # settings.model holds a repo id ("Qwen/Qwen4-35B-A3B"), not a path; the
+        # resolver must map it to the local hub cache (no network) before reading
+        # the source index.
+        with mock.patch(
+            "huggingface_hub.snapshot_download",
+            return_value=self.source,
+        ) as snapshot_download:
+            restored = restore_unloaded_tensors("Qwen/Fake-Model", self.export)
+
+        self.assertEqual(sorted(restored), ["mtp.eh_proj.weight", "mtp.fc.weight"])
+        snapshot_download.assert_called_once_with(
+            "Qwen/Fake-Model", local_files_only=True
+        )
 
     def test_updates_the_index(self) -> None:
         restore_unloaded_tensors(self.source, self.export)

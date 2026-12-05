@@ -197,6 +197,26 @@ def strftime_fixed_date(format: str) -> str:
     return datetime(2026, 1, 1, tzinfo=UTC).strftime(format)
 
 
+def _resolve_checkpoint_path(source_model_path: str) -> str:
+    """Resolve a checkpoint reference to a local directory.
+
+    `restore_unloaded_tensors` reads the source checkpoint's index directly, so
+    its argument must be a filesystem path. A Hugging Face repo id (e.g. what
+    `settings.model` holds) is resolved against the local hub cache without
+    network access; the cache is authoritative because the model was already
+    downloaded to run the study.
+    """
+
+    if os.path.isdir(source_model_path):
+        return source_model_path
+    from huggingface_hub import snapshot_download
+
+    try:
+        return snapshot_download(source_model_path, local_files_only=True)
+    except Exception:
+        return snapshot_download(source_model_path)
+
+
 def restore_unloaded_tensors(source_model_path: str, save_directory: str) -> list[str]:
     """Copy checkpoint tensors that the loaded model dropped back into an export.
 
@@ -212,6 +232,7 @@ def restore_unloaded_tensors(source_model_path: str, save_directory: str) -> lis
     source key is left untouched.
     """
 
+    source_model_path = _resolve_checkpoint_path(source_model_path)
     source_index_path = os.path.join(source_model_path, "model.safetensors.index.json")
     if not os.path.isfile(source_index_path):
         raise ValueError(
