@@ -354,3 +354,17 @@ rule that prevents it. Living document — append, do not rewrite.
     `head -1` is the right place — and pre-flight a non-interactive resume by
     checking the log passes the "Loading model" line before walking away.
 
+49. **The checkpoint-continue path replaces the config with the journal's
+    recorded settings — resume-time overrides must be patched into the journal,
+    not the config.** On `checkpoint_action = "continue"` (main.py:563-566)
+    heretic rebuilds settings from the study journal's `user_attr["settings"]`
+    via `model_validate_init_only(values | excluded)`: every non-excluded field
+    comes from the journal (missing ones revert to defaults), and only
+    `exclude=True` fields (`save_directory`) survive from the live config. A
+    `trial_index`/`model_action`/`export_strategy` block added to the config
+    after the study is therefore silently discarded and the run EOFs in the
+    trial picker anyway. Cost: one dead export attempt (~30 min to reach the
+    picker). Rule: for a non-interactive resume, patch the journal's recorded
+    settings JSON (op_code 2 line) directly — back the journal up first — and
+    keep only excluded fields in the config.
+
