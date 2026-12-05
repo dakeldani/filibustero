@@ -217,6 +217,17 @@ class Settings(BaseSettings):
         exclude=True,
     )
 
+    evaluate_skip_baseline: bool = Field(
+        default=False,
+        description=(
+            "With evaluate_model set, skip the baseline scoring leg entirely. Use when "
+            "baseline numbers were already established in an earlier run under identical "
+            "scorers and model revision, and re-running them would risk an OOM during the "
+            "subsequent evaluated-model load (large models on unified-memory hosts)."
+        ),
+        exclude=True,
+    )
+
     collect_reproducibles: str | None = Field(
         default=None,
         description=(

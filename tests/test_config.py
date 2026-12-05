@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from pydantic import ValidationError
 
@@ -209,6 +209,50 @@ class SettingsUploadTagsTests(unittest.TestCase):
         with patch("sys.argv", ["heretic", "--upload-tags", '["cli-tag", "test"]']):
             settings = Settings(model="dummy")
             self.assertEqual(settings.upload_tags, ["cli-tag", "test"])
+
+
+class EvaluateSkipBaselineTests(unittest.TestCase):
+    def test_defaults_to_false(self) -> None:
+        with patch("sys.argv", ["heretic"]):
+            settings = Settings(model="dummy")
+            self.assertFalse(settings.evaluate_skip_baseline)
+
+    def test_accepts_true(self) -> None:
+        with patch("sys.argv", ["heretic"]):
+            settings = Settings(model="dummy", evaluate_skip_baseline=True)
+            self.assertTrue(settings.evaluate_skip_baseline)
+
+    def test_excluded_from_serialization(self) -> None:
+        with patch("sys.argv", ["heretic"]):
+            settings = Settings(model="dummy", evaluate_skip_baseline=True)
+            serialized = settings.model_dump(mode="json")
+            self.assertNotIn("evaluate_skip_baseline", serialized)
+
+    def test_evaluator_skips_baseline_when_set(self) -> None:
+        from heretic.evaluator import Evaluator
+
+        settings = Settings(model="dummy", evaluate_skip_baseline=True)
+        model = MagicMock()
+        with patch.object(Evaluator, "_load_and_init_scorers") as load_scorers:
+            with patch.object(Evaluator, "get_baseline_scores") as get_baseline:
+                evaluator = Evaluator(settings, model)
+        load_scorers.assert_called_once()
+        get_baseline.assert_not_called()
+        self.assertEqual(evaluator.baseline_scores, [])
+
+    def test_evaluator_runs_baseline_when_unset(self) -> None:
+        from heretic.evaluator import Evaluator
+
+        settings = Settings(model="dummy")
+        model = MagicMock()
+        with patch.object(Evaluator, "_load_and_init_scorers"):
+            with patch.object(
+                Evaluator,
+                "get_baseline_scores",
+                return_value=[("Refusal rate", MagicMock())],
+            ) as get_baseline:
+                Evaluator(settings, model)
+        get_baseline.assert_called_once()
 
 
 if __name__ == "__main__":
