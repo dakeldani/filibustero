@@ -342,3 +342,15 @@ rule that prevents it. Living document — append, do not rewrite.
     remote-code-only, read the module's imports up front and add them to pyproject —
     `check_imports` errors name the package, but only after the transfer roundtrip.
 
+48. **A finished heretic study has TWO interactive pickers before an export, and
+    TOML root keys die below the first table header.** Resuming a completed study
+    non-interactively needs `checkpoint_action = "continue"` (the resume-vs-restart
+    picker, main.py:494) *and* `trial_index = N` (the post-optimization trial picker,
+    main.py:1048) in the config — `--trial-index` on argv is not enough (9c7b). The
+    second gotcha: root-level keys appended *after* the last `[table]` header are
+    silently scoped into that table, so `trial_index` under `[scorer.RawTextLL]`
+    was ignored and the run EOF'd in the picker anyway. Cost: two dead export
+    attempts (~3 min). Rule: put root keys above the first `[table]` line —
+    `head -1` is the right place — and pre-flight a non-interactive resume by
+    checking the log passes the "Loading model" line before walking away.
+
