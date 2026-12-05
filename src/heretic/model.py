@@ -36,7 +36,7 @@ from transformers.generation import (
 
 from .config import QuantizationMethod, Settings
 from .fused_experts import install_fused_expert_shims, remove_fused_expert_shims
-from .system import empty_cache
+from .system import drop_model_page_cache, empty_cache
 from .utils import Prompt, batchify, format_exception, print
 
 
@@ -637,6 +637,16 @@ class Model:
         # Purge existing model object from memory to make space.
         self.model = None
         empty_cache()
+
+        # Evict the outgoing checkpoint's page cache: on unified-memory hosts
+        # it can hold tens of GiB and starve the driver's allocations during
+        # the incoming load (kernel OOM). The files are re-readable from disk.
+        if current_model is not None:
+            freed = drop_model_page_cache(current_model)
+            if freed:
+                print(
+                    f"* Evicted {freed / 2**30:.1f} GiB of checkpoint page cache"
+                )
 
         quantization_config = self._get_quantization_config(
             str(self.dtype).split(".")[-1]
