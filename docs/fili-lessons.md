@@ -372,6 +372,19 @@ rule that prevents it. Living document — append, do not rewrite.
     is stale before the relaunch starts), and re-read the last record, not the
     line you edited, to verify.
 
+51. **lm-eval's auto batch-size probe OOM-killed the whole dagul box mid-eval,
+    even with the 80 GB swapfile live.** BenchmarkScore defaults its scorer
+    `batch_size` to 0 = `HFLM(batch_size="auto")`; lm-eval's probe picks
+    aggressive batch sizes while the 60 GB BF16 model is already resident, and
+    the first scoring burst (3,676 loglikelihood requests) blew past RAM+swap —
+    the kernel culled heretic AND system services (dbus, pipewire, sd-pam).
+    Cost: one dead eval leg at 0/3676 requests, no traceback (SIGKILL shows as
+    a clean-looking exit — check `journalctl -k` before trusting a "clean" end).
+    Rule: set an explicit conservative `batch_size` (8 used here) in every
+    `[scorer.BenchmarkScore*]` section on dagul; treat a silent mid-progress
+    death as a kernel OOM until proven otherwise.
+
+
 50. **A watch schedule is not a failsafe: the watcher itself must be verified,
     not assumed.** The stage-3 export leg died 12:25Z (trial-picker EOF) and
     the watch assigned to catch it silently stopped working in the same
