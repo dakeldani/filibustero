@@ -400,3 +400,21 @@ rule that prevents it. Living document — append, do not rewrite.
     watch is quiet past its own cadence, treat the job as down and check it;
     never wait for the watcher to report.
 
+51. On dagul's unified memory, an in-process model reload after a long GPU
+    scoring leg can die of driver-level OOM even when the purge logic is
+    correct. Evidence: eval r2's baseline leg ran clean for 3h45 (93/100
+    refusals, PIQA 0.8188, GSM8K 0.8711 banked), then NVRM driver OOM
+    (NV_ERR_NO_MEMORY, 14:28:59Z) hit during the export-model load and the
+    kernel killed the process 5 s later. `reset_model` purges correctly
+    (model.py:637-639) and the Evaluator holds no second reference — the
+    residue is scoring-leg memory in the unified pool plus the fresh loader's
+    staging peak (the export carries extra `mtp.*` tensors on ~60 GB of
+    weights, device_map pins it all to the 57 GiB CUDA reservation). Cost:
+    the eval leg restarted from the top (~4 h). Rule: before any in-process
+    model reload after a long GPU leg on a unified-memory box, free residency
+    explicitly (gc + cache release) before the reload, or run the reload in a
+    fresh process; and before blaming an artifact for a load failure, run a
+    standalone load test with the exact device_map on an idle box — it
+    separates artifact loadability from residency pressure (here the artifact
+    loaded fine on the idle box, exonerating the export).
+
