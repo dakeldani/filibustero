@@ -365,8 +365,12 @@ rule that prevents it. Living document — append, do not rewrite.
     after the study is therefore silently discarded and the run EOFs in the
     trial picker anyway. Cost: one dead export attempt (~30 min to reach the
     picker). Rule: for a non-interactive resume, patch the journal's recorded
-    settings JSON (op_code 2 line) directly — back the journal up first — and
-    keep only excluded fields in the config.
+    settings JSON — back the journal up first — and keep only excluded fields in
+    the config. Sub-clause (same day, second death): the journal can hold
+    MULTIPLE op_code-2 settings records — every resume appends a fresh one and
+    journal replay takes the LAST — so patch ALL of them (a patch on the first
+    is stale before the relaunch starts), and re-read the last record, not the
+    line you edited, to verify.
 
 50. **A watch schedule is not a failsafe: the watcher itself must be verified,
     not assumed.** The stage-3 export leg died 12:25Z (trial-picker EOF) and
