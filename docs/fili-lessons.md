@@ -368,3 +368,18 @@ rule that prevents it. Living document — append, do not rewrite.
     settings JSON (op_code 2 line) directly — back the journal up first — and
     keep only excluded fields in the config.
 
+50. **A watch schedule is not a failsafe: the watcher itself must be verified,
+    not assumed.** The stage-3 export leg died 12:25Z (trial-picker EOF) and
+    the watch assigned to catch it silently stopped working in the same
+    window — its operator's tool calls were written as prose instead of
+    executed, so no ping fired, and the failure surfaced only when dani asked
+    "Status?" ~3.5 h later. Contributing factors: (a) the Chief's own watch
+    pinged fine, but it watched the *study* log/PID and could not see the
+    *export* log/PID, so its all-green reports masked a dead leg; (b) "watch
+    the export" was delegated once, with no probe that the watch had come up
+    or kept working. Cost: ~3.5 h of dead GPU time with no export progress.
+    Rule: every delegated watch gets (1) a cheap probe the delegator can run
+    (`ps PID` + log tail) and (2) a silent-means-broken reading — if a healthy
+    watch is quiet past its own cadence, treat the job as down and check it;
+    never wait for the watcher to report.
+
