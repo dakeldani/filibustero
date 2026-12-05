@@ -231,7 +231,8 @@ class EvaluateSkipBaselineTests(unittest.TestCase):
     def test_evaluator_skips_baseline_when_set(self) -> None:
         from heretic.evaluator import Evaluator
 
-        settings = Settings(model="dummy", evaluate_skip_baseline=True)
+        with patch("sys.argv", ["heretic"]):
+            settings = Settings(model="dummy", evaluate_skip_baseline=True)
         model = MagicMock()
         with patch.object(Evaluator, "_load_and_init_scorers") as load_scorers:
             with patch.object(Evaluator, "get_baseline_scores") as get_baseline:
@@ -243,7 +244,8 @@ class EvaluateSkipBaselineTests(unittest.TestCase):
     def test_evaluator_runs_baseline_when_unset(self) -> None:
         from heretic.evaluator import Evaluator
 
-        settings = Settings(model="dummy")
+        with patch("sys.argv", ["heretic"]):
+            settings = Settings(model="dummy")
         model = MagicMock()
         with patch.object(Evaluator, "_load_and_init_scorers"):
             with patch.object(
