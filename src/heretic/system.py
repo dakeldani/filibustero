@@ -47,7 +47,7 @@ def empty_cache():
     gc.collect()
 
 
-def drop_model_page_cache(model_ref: str) -> int:
+def drop_model_page_cache(model_ref: str, revision: str | None = None) -> int:
     """Evicts a model checkpoint's files from the Linux page cache.
 
     On unified-memory hosts, checkpoint files read during a model load can
@@ -59,6 +59,10 @@ def drop_model_page_cache(model_ref: str) -> int:
     Args:
         model_ref: A local checkpoint directory, or a Hugging Face repo id
             already present in the local cache.
+        revision: Hugging Face revision to resolve when `model_ref` is a repo
+            id. The local cache can hold multiple snapshots; without a pinned
+            revision, snapshot_download may resolve a stale or near-empty one,
+            silently evicting almost nothing.
 
     Returns:
         Approximate number of bytes whose page cache was evicted (0 if the
@@ -71,7 +75,10 @@ def drop_model_page_cache(model_ref: str) -> int:
         else:
             from huggingface_hub import snapshot_download
 
-            path = snapshot_download(model_ref, local_files_only=True)
+            kwargs = {"local_files_only": True}
+            if revision is not None:
+                kwargs["revision"] = revision
+            path = snapshot_download(model_ref, **kwargs)
     except Exception:
         return 0
 
@@ -99,6 +106,22 @@ def drop_model_page_cache(model_ref: str) -> int:
             continue
 
     return freed
+
+
+def trim_malloc() -> None:
+    """Returns freed heap memory to the OS (glibc malloc_trim).
+
+    Python's allocator can hold freed arenas after large object churn
+    (e.g. a model load), inflating resident memory. No-op on non-glibc
+    platforms; failures are swallowed.
+    """
+
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
 
 
 def get_nvidia_driver_version() -> str | None:

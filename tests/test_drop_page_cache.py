@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from heretic.system import drop_model_page_cache
+from heretic.system import drop_model_page_cache, trim_malloc
 
 
 class DropModelPageCacheTests(unittest.TestCase):
@@ -48,6 +48,45 @@ class DropModelPageCacheTests(unittest.TestCase):
                 freed = drop_model_page_cache(tmp)
             # Size was still counted, error swallowed.
             self.assertEqual(freed, 8)
+
+    def test_repo_id_resolution_pins_revision(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            weights = os.path.join(tmp, "model.safetensors")
+            with open(weights, "wb") as f:
+                f.write(b"\0" * 16)
+            with patch(
+                "huggingface_hub.snapshot_download",
+                return_value=tmp,
+            ) as download:
+                freed = drop_model_page_cache(
+                    "Qwen/Qwen4-35B-A3B",
+                    revision="c06f0c19d9411aba77f8d5948f69ae825c7161cb",
+                )
+            download.assert_called_once_with(
+                "Qwen/Qwen4-35B-A3B",
+                local_files_only=True,
+                revision="c06f0c19d9411aba77f8d5948f69ae825c7161cb",
+            )
+            self.assertEqual(freed, 16)
+
+    def test_repo_id_resolution_without_revision_omits_kwarg(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            weights = os.path.join(tmp, "model.safetensors")
+            with open(weights, "wb") as f:
+                f.write(b"\0" * 16)
+            with patch(
+                "huggingface_hub.snapshot_download",
+                return_value=tmp,
+            ) as download:
+                drop_model_page_cache("Qwen/Qwen4-35B-A3B")
+            download.assert_called_once_with(
+                "Qwen/Qwen4-35B-A3B",
+                local_files_only=True,
+            )
+
+    def test_trim_malloc_is_safe(self) -> None:
+        # Must not raise with or without glibc available.
+        trim_malloc()
 
 
 if __name__ == "__main__":

@@ -418,3 +418,20 @@ rule that prevents it. Living document — append, do not rewrite.
     separates artifact loadability from residency pressure (here the artifact
     loaded fine on the idle box, exonerating the export).
 
+
+52. **Evicting page cache by repo id without pinning the revision is a silent
+    no-op.** The eval-r4 fix added `posix_fadvise(DONTNEED)` eviction of the
+    outgoing checkpoint's page cache before the in-process export reload
+    (lesson 51). It logged "Evicted 0.0 GiB": `snapshot_download(repo,
+    local_files_only=True)` resolved the stale, near-empty snapshot
+    `849378c8` (config.json only) instead of the pinned 33-shard `c06f0c19`
+    snapshot, so ~4 KB instead of ~105 GB was evicted, and r4 died exactly
+    like r2/r3 (NVRM OOM at the export load). The repro proved the fix
+    correct when the revision is pinned: variant A (plain r4 sequence) and
+    variant B (pinned-revision eviction of 105.8 GB + malloc_trim) both
+    completed the base→export load on the first try. Cost: one more dead
+    eval leg (~1.5 h). Rule: when resolving anything from the HF cache by
+    repo id, pin the revision from the run's settings (`model_commit`);
+    never trust bare `local_files_only` to pick the right snapshot — and
+    verify a "fixed" mechanism by reading its output numbers ("Evicted 0.0
+    GiB" was the tell, not the clean exit).

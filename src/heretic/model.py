@@ -36,7 +36,7 @@ from transformers.generation import (
 
 from .config import QuantizationMethod, Settings
 from .fused_experts import install_fused_expert_shims, remove_fused_expert_shims
-from .system import drop_model_page_cache, empty_cache
+from .system import drop_model_page_cache, empty_cache, trim_malloc
 from .utils import Prompt, batchify, format_exception, print
 
 
@@ -641,9 +641,15 @@ class Model:
         # Evict the outgoing checkpoint's page cache: on unified-memory hosts
         # it can hold tens of GiB and starve the driver's allocations during
         # the incoming load (kernel OOM). The files are re-readable from disk.
+        # The revision is pinned so the cache resolver cannot pick a different
+        # (possibly near-empty) local snapshot and evict almost nothing.
         if current_model is not None:
-            freed = drop_model_page_cache(current_model)
+            freed = drop_model_page_cache(
+                current_model,
+                revision=self.settings.model_commit,
+            )
             if freed:
+                trim_malloc()
                 print(
                     f"* Evicted {freed / 2**30:.1f} GiB of checkpoint page cache"
                 )
