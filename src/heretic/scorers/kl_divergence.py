@@ -80,9 +80,14 @@ class KLDivergence(Scorer):
         logits = ctx.get_logits(self.prompts)
         logprobs = F.log_softmax(logits, dim=-1)
 
+        # The persisted baseline may live on a different device than the
+        # current logits (offload_outputs_to_cpu returns logits on CPU while
+        # the loaded state was mapped to the model device).
+        target = self._baseline_logprobs.to(logprobs.device)
+
         kl_divergence = F.kl_div(
             logprobs,
-            self._baseline_logprobs,
+            target,
             reduction="batchmean",
             log_target=True,
         ).item()

@@ -42,7 +42,7 @@ class Evaluator:
 
         if self.settings.evaluate_skip_baseline or (
             self.settings.capture_baseline_only
-        ):
+        ) or self.settings.evaluate_only:
             print("* Skipping baseline scores...")
             self.baseline_scores = []
             return
