@@ -79,7 +79,10 @@ skip_special_tokens=True, batch_size=64; parquet SHA-256s recorded inside both r
 until the post-delivery cleanup pass). Headlines:
 
 - config.json `d099d200…` · generation_config.json `41ada76e…` · model.safetensors.index.json `9495ee7c…`
-- 18 shards `model-00001-of-00017.safetensors` … `model-00018-of-00018.safetensors` (per-shard bytes + digests in the receipt §"BF16 export integrity")
+- 18 safetensors shards with mixed naming, as recorded: 17 named `model-00001-of-00017.safetensors`
+  … `model-00017-of-00017.safetensors`, plus one trailing `model-00018-of-00018.safetensors`
+  (per-shard bytes + digests in the receipt §"BF16 export integrity"; `model.safetensors.index.json`
+  is the authoritative reference)
 - custom tokenizer files carried in full: tiktoken.model `0962a705…`, tokenization_qwen4.py `ce4252e2…`, tokenizer_config.json `9bdcd1b7…`, encoding_qwen4.py `65b904c1…`, processing_qwen4.py `8dc71255…`, processor_config.json `33da6c14…`
 
 ## 6. Provenance
