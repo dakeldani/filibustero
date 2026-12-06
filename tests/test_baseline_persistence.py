@@ -8,8 +8,11 @@ from unittest.mock import MagicMock, patch
 
 import torch
 
+from heretic.config import Settings as HereticSettings
 from heretic.scorers.kl_divergence import KLDivergence, Settings as KLSettings
 from heretic.scorers.raw_text_ll import RawTextLL, Settings as LLSettings
+
+_HERETIC_SETTINGS = HereticSettings(model="dummy")
 
 
 def _mock_model(device="cpu"):
@@ -22,7 +25,7 @@ def _mock_model(device="cpu"):
 
 class KLBaselinePersistenceTests(unittest.TestCase):
     def _make_scorer(self, state_file):
-        return KLDivergence(settings=KLSettings(baseline_state_file=state_file))
+        return KLDivergence(heretic_settings=_HERETIC_SETTINGS, settings=KLSettings(baseline_state_file=state_file))
 
     def _ctx(self, logits):
         ctx = MagicMock()
@@ -71,7 +74,8 @@ class LLBaselinePersistenceTests(unittest.TestCase):
             slice_path = Path(tmp) / "slice.jsonl"
             slice_path.write_text('{"text": "doc one"}\n{"text": "doc two"}\n')
             return RawTextLL(
-                settings=LLSettings(slice_file=str(slice_path), baseline_state_file=state_file)
+                heretic_settings=_HERETIC_SETTINGS,
+                settings=LLSettings(slice_file=str(slice_path), baseline_state_file=state_file),
             ), tmp
 
     def test_capture_persists_state(self) -> None:
