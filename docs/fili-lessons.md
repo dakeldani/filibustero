@@ -480,3 +480,5 @@ rule that prevents it. Living document — append, do not rewrite.
     with identical batching. Same family as lesson 54: the engine flow
     carries implicit resolutions that standalone callers must replicate
     or bypass explicitly.
+
+56. **A stage-4 feasibility pre-check is evidence-first, and a missing named artifact is itself a finding.** The NVFP4 pre-check (2026-12-06) pinned the verdict on three external proofs (vLLM serving NVFP4 natively on sm_121, a public NVFP4 checkpoint of the exact target model proving the quantizer knows the arch, vLLM CI arch-NVFP4 support) and recorded the box state as-queried — including that out/export-sha256.txt was NOT at the path the brief named, which became an action item instead of a silent assumption. Cost: none. Rule: a conversion feasibility verdict names the serving stack, the quantizer, and the exact hardware support, each with a fetched source; anything the brief assumes (paths, files) is verified on the box before the leg starts.
