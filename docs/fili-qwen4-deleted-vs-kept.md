@@ -112,3 +112,36 @@ plan estimate — **on target** (delta is du/df rounding).
 Executed read-then-delete by Himagsik; plan `73165aa`; go = dani's "Agree with
 recommendation."; pre- and post-delete manifest re-verification both 27/27 +
 GGUF OK. Saliksik verifies this list non-author before stage 6 passes.
+
+## Verified by Saliksik (non-author), 2026-12-06
+
+Independent verification of this record + lesson 61 against plan `73165aa`
+and dagul's live state, read-only over ssh:
+
+- **Record vs plan, section-by-section: MATCH.** D (33 shard blobs + model
+  dir), E (23 files + empty `offload/`), F (2 /tmp files) — every deleted
+  path in the record is in the plan's hard-delete lists; FLAGGED tooling and
+  out-of-scope dirs correctly absent. Freed bytes reconcile exactly:
+  113,646,722,552 (shards) + 896,088 (E) + 16,789,824 (F) + ~11 MiB
+  (model-dir metadata) ≈ 113,675,942,800 B ≈ 105.9 GiB.
+- **dagul live state re-checked:** `hub/blobs` 1.3G with 0 files >1 GiB;
+  `df -h /` 39% used; `models--Qwen--Qwen4-35B-A3B` gone; /tmp
+  vocab/reconvert test GGUFs and both stale journal `.bak` files gone; run
+  dir 21 entries; `eval-prompts/` holds the 3 parquet entries.
+- **My own re-hash (independent of the executor's runs):** `out/merged` vs
+  `export-sha256.txt` — **27/27 OK** (per-file size + SHA-256 loop); banked
+  GGUF vs `gguf-sha256.txt` — OK; all **19 kept evidence files** (sections
+  A/B/C: both manifests, smoke records, 283 results, eval-B2/283/capture
+  logs, `kl-baseline.pt`, `ll-baseline.pt`, journal, prompt-hash record,
+  3 configs) match the plan's recorded SHA-256s.
+- **Lesson 61 claims match** the plan's §D alias table and the observed
+  post-state (symlink-dir vs central-blob mechanism; exactly 33 files >1 GiB;
+  content-hash spot-check).
+- Non-blocking nits, not introduced by this commit: the lessons file carries
+  a pre-existing duplicate number (two distinct lesson 51 entries, lines
+  394/422 at `610245e`); and the export manifest is 3-column (size hash
+  name), so a raw `sha256sum -c` errors on it — the OK=27 outcome is verified
+  true by the loop above, but any tooling must parse the 3-column form.
+
+**Verdict: PASS.** Verified against commit `610245e` on `fili/qwen4-convert`
+(local, no push) — Saliksik, 2026-12-06.
