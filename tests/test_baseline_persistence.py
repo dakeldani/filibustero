@@ -75,13 +75,16 @@ class KLBaselinePersistenceTests(unittest.TestCase):
 
 class LLBaselinePersistenceTests(unittest.TestCase):
     def _make_scorer(self, state_file):
-        with tempfile.TemporaryDirectory() as tmp:
-            slice_path = Path(tmp) / "slice.jsonl"
-            slice_path.write_text('{"text": "doc one"}\n{"text": "doc two"}\n')
-            return RawTextLL(
-                heretic_settings=_heretic_settings(),
-                settings=LLSettings(slice_file=str(slice_path), baseline_state_file=state_file),
-            ), tmp
+        import tempfile
+
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        slice_path = Path(tmp) / "slice.jsonl"
+        slice_path.write_text('{"text": "doc one"}\n{"text": "doc two"}\n')
+        return RawTextLL(
+            heretic_settings=_heretic_settings(),
+            settings=LLSettings(slice_file=str(slice_path), baseline_state_file=state_file),
+        ), tmp
 
     def test_capture_persists_state(self) -> None:
         scorer, tmp = self._make_scorer(None)
