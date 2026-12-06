@@ -30,6 +30,7 @@ from pathlib import Path
 
 # BaseSettings' CLI source parses sys.argv at construction time; pin it to
 # the script name so the runner's own arguments don't leak into Settings.
+_ORIGINAL_ARGV = sys.argv
 sys.argv = [sys.argv[0]]
 
 import pandas as pd  # noqa: E402
@@ -67,7 +68,7 @@ def main() -> None:
         default="eval-prompts",
         help="Directory with the fetched treadon/abliteration-eval dataset",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(_ORIGINAL_ARGV[1:])
 
     prompts_dir = Path(args.prompts_dir)
     hashes = {}
