@@ -465,3 +465,18 @@ rule that prevents it. Living document — append, do not rewrite.
     settings=Cls.validate_settings(None))` (defaults) or with explicit
     validated settings; read the plugin contract before launching any long
     leg, since the failure surfaces only after the expensive part.
+
+55. **`batch_size = 0` ("auto") is resolved only inside main.py's study
+    flow.** The auto-probe (double 1…max_batch_size, measure tokens/s,
+    keep the best) lives inline in `main.py`, not in `Model`. A
+    standalone script that builds `Settings(batch_size=0)` and calls
+    `model.get_responses_batched` crashes at the first `batchify` with
+    `ValueError: range() arg 3 must not be zero` — and only after the
+    full model load. Cost: one dead base leg (~36 min of load) plus a
+    diagnosis cycle. Rule: standalone runners pass an explicit batch
+    size; for the dagul Qwen4 runs use 64, the value the engine's own
+    probe chose on that machine in both study runs (capture-A.log and
+    eval-B2.log: "Chosen batch size: 64"), so base and export decode
+    with identical batching. Same family as lesson 54: the engine flow
+    carries implicit resolutions that standalone callers must replicate
+    or bypass explicitly.

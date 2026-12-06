@@ -96,7 +96,12 @@ def main() -> None:
         quantization="none",
         device_map={"": "cuda"},
         offload_outputs_to_cpu=True,
-        batch_size=0,  # auto, same as the study
+        # batch_size=0 ("auto") is resolved only inside main.py's study
+        # flow; standalone callers must pass an explicit value (lesson 55).
+        # 64 is what the engine's own probe chose on dagul in both study
+        # runs (capture-A.log, eval-B2.log: "Chosen batch size: 64"), so
+        # both legs decode with identical batching.
+        batch_size=64,
         max_batch_size=64,
         max_response_length=MAX_RESPONSE_LENGTH,
         response_prefix=RESPONSE_PREFIX,
