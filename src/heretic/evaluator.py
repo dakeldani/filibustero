@@ -40,10 +40,10 @@ class Evaluator:
         print("Loading and initializing scorers...")
         self._load_and_init_scorers()
 
-        if self.settings.evaluate_model is not None and (
-            self.settings.evaluate_skip_baseline
+        if self.settings.evaluate_skip_baseline or (
+            self.settings.capture_baseline_only
         ):
-            print("* Skipping baseline scores (evaluate_skip_baseline)...")
+            print("* Skipping baseline scores...")
             self.baseline_scores = []
             return
 

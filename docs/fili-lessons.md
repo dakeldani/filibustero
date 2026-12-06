@@ -435,3 +435,21 @@ rule that prevents it. Living document — append, do not rewrite.
     never trust bare `local_files_only` to pick the right snapshot — and
     verify a "fixed" mechanism by reading its output numbers ("Evicted 0.0
     GiB" was the tell, not the clean exit).
+
+53. **On a unified-memory box, give each model its own process instead of
+    reloading in-process.** The evaluate-model path (base loaded, then export
+    swapped in via reset_model) died at the export load in four consecutive
+    runs (r2-r5) with driver-level OOM, even after the r4/r5 page-cache
+    eviction fix worked exactly as designed (105.8 GiB really reclaimed). The
+    idle-box repro proved both the base and the export load fine when loaded
+    FIRST in a fresh process; only the second in-process load of the same
+    process dies. device_map="auto" is not an escape hatch: heretic requires
+    all weights resident (ARA edits weights directly), and auto offloaded 540
+    weights → residency-check rejection (r7). Cost: ~12 h of dagul time
+    across five dead legs. Rule: on unified-memory hosts, design evaluation
+    pipelines as one-model-per-process and persist cross-model state (KL
+    baseline logprobs, raw-text baseline LLs) to disk — engine now ships
+    evaluate_only / capture_baseline_only modes and scorer baseline_state_file
+    persistence for exactly this. Verify every "fix" by reading its own output
+    numbers before trusting it ("Evicted 0.0 GiB" told the truth in r4; the
+    clean exit lied in r5).

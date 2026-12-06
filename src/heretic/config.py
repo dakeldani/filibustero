@@ -228,6 +228,29 @@ class Settings(BaseSettings):
         exclude=True,
     )
 
+    evaluate_only: bool = Field(
+        default=False,
+        description=(
+            "Evaluate settings.model itself (no second model load, no modification): "
+            "load the model, initialize scorers (using persisted baseline state where "
+            "configured), print the score table, and exit. Use in a separate process "
+            "to score an exported model against baselines captured earlier on the "
+            "original model."
+        ),
+        exclude=True,
+    )
+
+    capture_baseline_only: bool = Field(
+        default=False,
+        description=(
+            "Load the model, run scorer init hooks only (persisting baseline state "
+            "where configured), and exit without scoring anything. The companion of "
+            "evaluate_only: capture the baseline in one process, evaluate the exported "
+            "model in another."
+        ),
+        exclude=True,
+    )
+
     offload_folder: str | None = Field(
         default=None,
         description=(

@@ -799,6 +799,18 @@ def run():
 
     evaluator = Evaluator(settings, model)
 
+    if settings.capture_baseline_only:
+        print()
+        print("* Baseline capture complete.")
+        return
+
+    if settings.evaluate_only:
+        print()
+        print("* Evaluating...")
+        for name, score in evaluator.get_scores():
+            print(f"  * [bold]{name}:[/] [green]{score.rich_display}[/]")
+        return
+
     if settings.evaluate_model is not None:
         print()
         print(f"Loading model [bold]{settings.evaluate_model}[/]...")

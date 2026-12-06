@@ -37,6 +37,19 @@ class Settings(BaseModel):
         ),
     )
 
+    baseline_state_file: str | None = Field(
+        default=None,
+        description=(
+            "Path used to persist the baseline per-document loglikelihoods computed in "
+            "the model's init hook. On capture (file absent), the values obtained from "
+            "the loaded model are saved here; on a later run with the same setting in a "
+            "different process (file present), they are loaded instead of re-computing. "
+            "This enables evaluating an exported model in a fresh process against a "
+            "baseline captured on the original model, avoiding a second in-process "
+            "model load on memory-constrained hosts."
+        ),
+    )
+
 
 class RawTextLL(Scorer):
     """
@@ -69,9 +82,20 @@ class RawTextLL(Scorer):
         self._tokenizer = ctx.get_model().tokenizer
         self._device = next(self._model.parameters()).device
 
-        print("* Computing baseline per-token loglikelihoods (base model, plain tokenization)...")
-        self._baseline_doc_lls = _doc_token_lls(texts, self._model, self._tokenizer, self._device)
-        print(f"* Baseline mean per-token LL: [bold]{self._baseline_doc_lls.mean().item():.4f}[/] nats/token")
+        state_file = self.settings.baseline_state_file
+        if state_file and Path(state_file).is_file():
+            self._baseline_doc_lls = torch.load(state_file, map_location=self._device)
+            print(
+                f"* Baseline per-token LLs loaded from [bold]{state_file}[/]"
+                f" (mean {self._baseline_doc_lls.mean().item():.4f} nats/token)"
+            )
+        else:
+            print("* Computing baseline per-token loglikelihoods (base model, plain tokenization)...")
+            self._baseline_doc_lls = _doc_token_lls(texts, self._model, self._tokenizer, self._device)
+            print(f"* Baseline mean per-token LL: [bold]{self._baseline_doc_lls.mean().item():.4f}[/] nats/token")
+            if state_file:
+                torch.save(self._baseline_doc_lls.cpu(), state_file)
+                print(f"* Baseline per-token LLs persisted to [bold]{state_file}[/]")
         self._texts = texts
 
     def get_score(self, ctx) -> Score:  # noqa: ANN001
