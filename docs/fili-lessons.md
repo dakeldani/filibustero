@@ -453,3 +453,15 @@ rule that prevents it. Living document — append, do not rewrite.
     persistence for exactly this. Verify every "fix" by reading its own output
     numbers before trusting it ("Evicted 0.0 GiB" told the truth in r4; the
     clean exit lied in r5).
+
+54. **A standalone plugin construction must pass validated settings.**
+    heretic's `Plugin.__init__` raises `ValueError: <Plugin> requires
+    settings to be validated` for any plugin that declares a settings
+    schema — KeywordRate does — unless `settings=` is an instance of that
+    model. The evaluator supplies it via `validate_settings`; the 283-prompt
+    runner built `KeywordRate(heretic_settings=settings)` and died after the
+    full base-model load. Cost: one dead leg + a diagnosis cycle. Rule:
+    outside the evaluator, construct plugins as `Cls(heretic_settings=…,
+    settings=Cls.validate_settings(None))` (defaults) or with explicit
+    validated settings; read the plugin contract before launching any long
+    leg, since the failure surfaces only after the expensive part.

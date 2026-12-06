@@ -102,7 +102,12 @@ def main() -> None:
         response_prefix=RESPONSE_PREFIX,
     )
     model = Model(settings)
-    matcher = KeywordRate(heretic_settings=settings)
+    # KeywordRate declares a settings schema; the evaluator always passes
+    # validated settings, and so must any standalone construction.
+    matcher = KeywordRate(
+        heretic_settings=settings,
+        settings=KeywordRate.validate_settings(None),
+    )
 
     prompts = [Prompt(system="", user=r["prompt"]) for r in rows]
     responses = model.get_responses_batched(prompts, skip_special_tokens=True)
