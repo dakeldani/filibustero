@@ -308,6 +308,15 @@ rule that prevents it. Living document — append, do not rewrite.
     both before committing the method). Rule: a feasibility verdict quotes both
     upstream's merge date and the pinned revision's actual file tree, never one alone.
 
+57. **A pinned overlay is valid only against its pinned base; when the base must
+    change, re-merge the overlay instead of backporting the feature.** The Qwen4
+    EXL3 leg (2026-12-06) found the pinned fork (63b32f0, 08-25 base) missing the
+    entire Qwen3.8 stack AND upstream master having reworked the quantize pipeline
+    the overlay targets (323+243 diff lines). Picking a direction cost a 3-way
+    size/diff comparison, not a build cycle. Cost: none. Rule: when base and
+    overlay have both moved, quantify both deltas before choosing — backport the
+    smaller one, and let a bit-exact gate arbitrate the merge.
+
 45. **exllamav3 resolves architectures by exact `architectures[0]` string match, and
     a config rewrite is the sanctioned bypass.** The loader (`model/config.py`
     L288–294) asserts `architectures[0]` ∈ `ARCHITECTURES`; no aliasing, no fuzzy
