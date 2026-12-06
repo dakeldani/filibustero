@@ -399,6 +399,8 @@ class Model:
                 # (some models like gpt-oss have issues with explicit None).
                 if quantization_config is not None:
                     extra_kwargs["quantization_config"] = quantization_config
+                if settings.offload_folder is not None:
+                    extra_kwargs["offload_folder"] = settings.offload_folder
 
                 self.model = get_model_class(settings.model).from_pretrained(
                     settings.model,
@@ -662,6 +664,8 @@ class Model:
         extra_kwargs = {}
         if quantization_config is not None:
             extra_kwargs["quantization_config"] = quantization_config
+        if self.settings.offload_folder is not None:
+            extra_kwargs["offload_folder"] = self.settings.offload_folder
 
         self.model = get_model_class(self.settings.model).from_pretrained(
             self.settings.model,

@@ -228,6 +228,16 @@ class Settings(BaseSettings):
         exclude=True,
     )
 
+    offload_folder: str | None = Field(
+        default=None,
+        description=(
+            "Directory for weights offloaded to disk during model loading. Required by "
+            "accelerate when a device_map causes disk offload (e.g. MoE models under "
+            "device_map='auto', whose internal weight format must be re-saved)."
+        ),
+        exclude=True,
+    )
+
     collect_reproducibles: str | None = Field(
         default=None,
         description=(

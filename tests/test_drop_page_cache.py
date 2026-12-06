@@ -89,5 +89,29 @@ class DropModelPageCacheTests(unittest.TestCase):
         trim_malloc()
 
 
+class OffloadFolderTests(unittest.TestCase):
+    def test_defaults_to_none(self) -> None:
+        with patch("sys.argv", ["heretic"]):
+            from heretic.config import Settings
+
+            settings = Settings(model="dummy")
+            self.assertIsNone(settings.offload_folder)
+
+    def test_accepts_path(self) -> None:
+        with patch("sys.argv", ["heretic"]):
+            from heretic.config import Settings
+
+            settings = Settings(model="dummy", offload_folder="/tmp/offload")
+            self.assertEqual(settings.offload_folder, "/tmp/offload")
+
+    def test_excluded_from_serialization(self) -> None:
+        with patch("sys.argv", ["heretic"]):
+            from heretic.config import Settings
+
+            settings = Settings(model="dummy", offload_folder="/tmp/offload")
+            serialized = settings.model_dump(mode="json")
+            self.assertNotIn("offload_folder", serialized)
+
+
 if __name__ == "__main__":
     unittest.main()
