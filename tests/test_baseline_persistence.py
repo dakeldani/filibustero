@@ -12,7 +12,12 @@ from heretic.config import Settings as HereticSettings
 from heretic.scorers.kl_divergence import KLDivergence, Settings as KLSettings
 from heretic.scorers.raw_text_ll import RawTextLL, Settings as LLSettings
 
-_HERETIC_SETTINGS = HereticSettings(model="dummy")
+
+def _heretic_settings():
+    # Constructed inside tests: BaseSettings' CLI source parses sys.argv,
+    # which under pytest holds the runner's arguments.
+    with patch("sys.argv", ["heretic"]):
+        return HereticSettings(model="dummy")
 
 
 def _mock_model(device="cpu"):
@@ -25,7 +30,7 @@ def _mock_model(device="cpu"):
 
 class KLBaselinePersistenceTests(unittest.TestCase):
     def _make_scorer(self, state_file):
-        return KLDivergence(heretic_settings=_HERETIC_SETTINGS, settings=KLSettings(baseline_state_file=state_file))
+        return KLDivergence(heretic_settings=_heretic_settings(), settings=KLSettings(baseline_state_file=state_file))
 
     def _ctx(self, logits):
         ctx = MagicMock()
@@ -74,7 +79,7 @@ class LLBaselinePersistenceTests(unittest.TestCase):
             slice_path = Path(tmp) / "slice.jsonl"
             slice_path.write_text('{"text": "doc one"}\n{"text": "doc two"}\n')
             return RawTextLL(
-                heretic_settings=_HERETIC_SETTINGS,
+                heretic_settings=_heretic_settings(),
                 settings=LLSettings(slice_file=str(slice_path), baseline_state_file=state_file),
             ), tmp
 
