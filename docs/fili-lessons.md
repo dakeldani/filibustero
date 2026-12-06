@@ -317,6 +317,16 @@ rule that prevents it. Living document — append, do not rewrite.
     overlay have both moved, quantify both deltas before choosing — backport the
     smaller one, and let a bit-exact gate arbitrate the merge.
 
+59. **NVFP4 for a Qwen4-family MoE is one recipe; pin serving images by digest,
+    never the moving nightly label.** The NVFP4 leg (2026-12-06) settled on
+    llm-compressor `oneshot`, `scheme="NVFP4"`, `targets="Linear"`, ignore
+    `lm_head`/`mlp.gate`/`shared_expert_gate`, calibration `pipeline="sequential"`
+    (required on a unified pool), and pinned vLLM by manifest-list digest
+    (`sha256:3dbe092e…`) because the `cu130-nightly` tag drifts. Cost: none (staged
+    pre-flight, no GPU). Rule: a quant recipe records targets, ignore-list,
+    calibration size + pipeline; an image pin records the resolved digest, not the
+    label.
+
 45. **exllamav3 resolves architectures by exact `architectures[0]` string match, and
     a config rewrite is the sanctioned bypass.** The loader (`model/config.py`
     L288–294) asserts `architectures[0]` ∈ `ARCHITECTURES`; no aliasing, no fuzzy
