@@ -2,6 +2,10 @@
 > 2026-11-28 ([#601](https://github.com/p-e-w/heretic/issues/601)).** This is a fork: the tool, its
 > package and its CLI stay `heretic`; the project is filibustero. Upstream is frozen — the issues and
 > pull requests there are read-only.
+>
+> This fork exists because of its author, [Philipp Emanuel Weidmann](https://github.com/p-e-w)
+> ("p-e-w"), who created Heretic and gave it to the free-software community. He died on
+> 2026-11-29, the day after archiving the project. Thank you, Emanuel — *requiescat in pace*.
 
 <div align="center">
 
