@@ -217,6 +217,50 @@ class Settings(BaseSettings):
         exclude=True,
     )
 
+    evaluate_skip_baseline: bool = Field(
+        default=False,
+        description=(
+            "With evaluate_model set, skip the baseline scoring leg entirely. Use when "
+            "baseline numbers were already established in an earlier run under identical "
+            "scorers and model revision, and re-running them would risk an OOM during the "
+            "subsequent evaluated-model load (large models on unified-memory hosts)."
+        ),
+        exclude=True,
+    )
+
+    evaluate_only: bool = Field(
+        default=False,
+        description=(
+            "Evaluate settings.model itself (no second model load, no modification): "
+            "load the model, initialize scorers (using persisted baseline state where "
+            "configured), print the score table, and exit. Use in a separate process "
+            "to score an exported model against baselines captured earlier on the "
+            "original model."
+        ),
+        exclude=True,
+    )
+
+    capture_baseline_only: bool = Field(
+        default=False,
+        description=(
+            "Load the model, run scorer init hooks only (persisting baseline state "
+            "where configured), and exit without scoring anything. The companion of "
+            "evaluate_only: capture the baseline in one process, evaluate the exported "
+            "model in another."
+        ),
+        exclude=True,
+    )
+
+    offload_folder: str | None = Field(
+        default=None,
+        description=(
+            "Directory for weights offloaded to disk during model loading. Required by "
+            "accelerate when a device_map causes disk offload (e.g. MoE models under "
+            "device_map='auto', whose internal weight format must be re-saved)."
+        ),
+        exclude=True,
+    )
+
     collect_reproducibles: str | None = Field(
         default=None,
         description=(
@@ -359,6 +403,11 @@ class Settings(BaseSettings):
                 "<thought>",
                 "</thought>",
             ),
+            # Inkling (e.g. thinkingmachines/Inkling-2-Mini).
+            (
+                "<|content_thinking|>",
+                "<|end_message|>",
+            ),
             # Unknown, suggested by user.
             (
                 "[THINK]",
@@ -421,6 +470,16 @@ class Settings(BaseSettings):
     n_startup_trials: NonNegativeInt = Field(
         default=30,
         description="Number of trials that use random sampling for the purpose of exploration.",
+    )
+
+    n_merged_score_trials: NonNegativeInt = Field(
+        default=3,
+        description=(
+            "Number of top trials for which scores are measured again on the merged "
+            "(exported) model after optimization, since merged models behave slightly "
+            "differently than the live LoRA the trials were selected by. "
+            "Set to 0 to skip this check."
+        ),
     )
 
     seed: int | None = Field(

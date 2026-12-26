@@ -47,6 +47,83 @@ def empty_cache():
     gc.collect()
 
 
+def drop_model_page_cache(model_ref: str, revision: str | None = None) -> int:
+    """Evicts a model checkpoint's files from the Linux page cache.
+
+    On unified-memory hosts, checkpoint files read during a model load can
+    occupy tens of GiB of page cache for the rest of the process, starving
+    driver-level (NVRM) allocations and triggering kernel OOM kills during a
+    second in-process model load. The files are re-readable from disk, so
+    dropping their cache before a reload is always safe.
+
+    Args:
+        model_ref: A local checkpoint directory, or a Hugging Face repo id
+            already present in the local cache.
+        revision: Hugging Face revision to resolve when `model_ref` is a repo
+            id. The local cache can hold multiple snapshots; without a pinned
+            revision, snapshot_download may resolve a stale or near-empty one,
+            silently evicting almost nothing.
+
+    Returns:
+        Approximate number of bytes whose page cache was evicted (0 if the
+        checkpoint could not be resolved or nothing was evicted).
+    """
+
+    try:
+        if os.path.isdir(model_ref):
+            path = model_ref
+        else:
+            from huggingface_hub import snapshot_download
+
+            kwargs = {"local_files_only": True}
+            if revision is not None:
+                kwargs["revision"] = revision
+            path = snapshot_download(model_ref, **kwargs)
+    except Exception:
+        return 0
+
+    if not path or not os.path.isdir(path):
+        return 0
+
+    freed = 0
+    try:
+        names = sorted(os.listdir(path))
+    except OSError:
+        return 0
+
+    for name in names:
+        if not (name.endswith(".safetensors") or name.endswith(".json")):
+            continue
+        file_path = os.path.join(path, name)
+        try:
+            freed += os.path.getsize(file_path)
+            fd = os.open(file_path, os.O_RDONLY)
+            try:
+                os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+            finally:
+                os.close(fd)
+        except OSError:
+            continue
+
+    return freed
+
+
+def trim_malloc() -> None:
+    """Returns freed heap memory to the OS (glibc malloc_trim).
+
+    Python's allocator can hold freed arenas after large object churn
+    (e.g. a model load), inflating resident memory. No-op on non-glibc
+    platforms; failures are swallowed.
+    """
+
+    try:
+        import ctypes
+
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except Exception:
+        pass
+
+
 def get_nvidia_driver_version() -> str | None:
     """Gets the NVIDIA driver version using nvidia-smi."""
 

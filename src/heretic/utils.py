@@ -10,7 +10,7 @@ import platform
 import tempfile
 import traceback
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, TypeVar
@@ -346,7 +346,9 @@ def get_readme_intro(
 
     return f"""# This is a {settings.modified_model_type} version of {
         model_link
-    }, made using [Heretic](https://heretic-project.org) v{version("heretic-llm")}
+    }, made using [filibustero](https://github.com/dakeldani/filibustero) v{
+        version("heretic-llm")
+    }, a fork of [Heretic](https://github.com/p-e-w/heretic)
 {reproducibility_instructions}
 ## {modifier.modifier_name} parameters
 
@@ -712,9 +714,7 @@ def create_reproduce_folder(
     settings.model_commit = huggingface_hub.model_info(settings.model).sha
 
     # Strip microseconds and timezone for a clean format.
-    timestamp = (
-        datetime.now(timezone.utc).replace(microsecond=0, tzinfo=None).isoformat()
-    )
+    timestamp = datetime.now(UTC).replace(microsecond=0, tzinfo=None).isoformat()
 
     (reproduce_dir / "requirements.txt").write_text(
         generate_requirements_txt(),

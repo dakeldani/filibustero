@@ -1,14 +1,17 @@
 [project]
 name = "heretic-llm"
 version = "2.2.0.dev0"
-description = "Training-free language model modification"
+description = "filibustero — training-free language model modification (fork of p-e-w/heretic)"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
 authors = [
     { name = "Philipp Emanuel Weidmann", email = "pew@worldwidemann.com" }
 ]
-requires-python = ">=3.10"
-keywords = ["llm", "transformer", "abliteration"]
+maintainers = [
+    { name = "Danilo Nuestro (dakeldani)" }
+]
+requires-python = ">=3.11"
+keywords = ["llm", "transformer", "abliteration", "uncensoring", "heretic", "filibustero"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Environment :: Console",
@@ -16,7 +19,6 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -27,7 +29,7 @@ dependencies = [
     "accelerate~=1.15",
     "bitsandbytes~=0.50",
     "datasets~=5.0",
-    "huggingface-hub~=1.33",
+    "huggingface-hub>=2.4.0",
     "immutabledict~=4.3",
     "ipython~=8.39",
     "langdetect~=1.0",
@@ -36,6 +38,8 @@ dependencies = [
     "optuna~=5.0",
     "peft~=0.21",
     "psutil~=7.2",
+    "tiktoken~=0.12",
+    "xgrammar~=0.2",
     "py-cpuinfo~=9.0",
     "pydantic-settings~=2.15",
     "questionary~=2.1",
@@ -44,7 +48,7 @@ dependencies = [
     "torch",  # version deliberately unspecified
     "torchvision",  # version deliberately unspecified
     "tqdm~=4.70",
-    "transformers[kernels]~=5.18",
+    "transformers[kernels]>=5.26.0",
 ]
 
 [dependency-groups]
@@ -54,17 +58,20 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://heretic-project.org"
+Homepage = "https://github.com/dakeldani/filibustero"
+Repository = "https://github.com/dakeldani/filibustero.git"
+Issues = "https://github.com/dakeldani/filibustero/issues"
+Changelog = "https://github.com/dakeldani/filibustero/releases"
+# Upstream's documentation site; still live and still accurate for the fork.
 Documentation = "https://heretic-project.org/tutorial"
-Repository = "https://github.com/p-e-w/heretic.git"
-Issues = "https://github.com/p-e-w/heretic/issues"
-Changelog = "https://github.com/p-e-w/heretic/releases"
+# Upstream project, archived 2026-11-28 (see README).
+Upstream = "https://github.com/p-e-w/heretic"
 
 [project.scripts]
 heretic = "heretic.main:main"
 
 [build-system]
-requires = ["uv_build>=0.12.21,<0.13.0"]
+requires = ["uv_build>=0.12.21,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.ruff.lint]
@@ -78,15 +85,38 @@ ignore = [
 [tool.uv]
 exclude-newer = "7 days"
 
+# transformers 5.24.1 (which adds the `inkling2_loop` architecture) was published
+# 2026-11-24, inside the rolling 7-day window above. The override is scoped to the
+# single package and can be dropped once 5.24.1 ages out (~2026-12-01T16:11Z).
+# 5.26.0 (which adds `qwen4_moe`) needs huggingface-hub>=2.4.0 and kernels>=0.19.1
+# — both scoped past the rolling window too (Qwen4 goal).
+exclude-newer-package = { transformers = "2026-12-05", kernels = "2026-12-05", huggingface-hub = "2026-12-05" }
+
 [tool.uv.sources]
-torch = { index = "pytorch" }
-torchvision = { index = "pytorch" }
+# One lock, both worlds. The macOS/CPU index is the default; Linux aarch64 (the GB10
+# boxes) gets the CUDA 13.0 build of the same torch version. The aarch64 guard keeps
+# x86_64 CI on CPU wheels instead of pulling ~3 GB of CUDA runtime per job.
+torch = [
+    { index = "pytorch", marker = "sys_platform != 'linux' or platform_machine != 'aarch64'" },
+    { index = "pytorch-cu130", marker = "sys_platform == 'linux' and platform_machine == 'aarch64'" },
+]
+torchvision = [
+    { index = "pytorch", marker = "sys_platform != 'linux' or platform_machine != 'aarch64'" },
+    { index = "pytorch-cu130", marker = "sys_platform == 'linux' and platform_machine == 'aarch64'" },
+]
 
 [[tool.uv.index]]
 # Default to CPU wheels for PyTorch to avoid issues in CI.
-# Can be overridden by passing `--index pytorch=<url>` to uv.
+# Note `--index pytorch=<url>` on the command line breaks resolution under
+# `exclude-newer` (the CUDA wheels pull nvidia-* packages with no upload dates),
+# which is why the CUDA index is selected by marker instead.
 name = "pytorch"
 url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
 explicit = true
 
 [tool.uv.build-backend]

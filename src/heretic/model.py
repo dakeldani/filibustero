@@ -3,15 +3,20 @@
 
 from collections.abc import Callable
 from contextlib import suppress
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, TypeAlias, cast
+
+import json
+import os
 
 import torch
 from peft import LoraConfig, PeftModel, get_peft_model
+from peft.tuners.lora import Linear as PeftLinear
 from torch import FloatTensor, LongTensor, Tensor
-from torch.nn import Module, ModuleList
+from torch.nn import Linear, Module, ModuleList
 from torch.utils.hooks import RemovableHandle
 from transformers import (
+    AutoConfig,
     AutoModelForCausalLM,
     AutoModelForImageTextToText,
     AutoProcessor,
@@ -24,12 +29,14 @@ from transformers import (
     ProcessorMixin,
     TextStreamer,
 )
+from safetensors.torch import load_file, save_file
 from transformers.generation import (
     GenerateDecoderOnlyOutput,
 )
 
 from .config import QuantizationMethod, Settings
-from .system import empty_cache
+from .fused_experts import install_fused_expert_shims, remove_fused_expert_shims
+from .system import drop_model_page_cache, empty_cache, trim_malloc
 from .utils import Prompt, batchify, format_exception, print
 
 
@@ -93,11 +100,195 @@ def _collapse_flattened_residual_streams(
     )
 
 
+def _select_final_token_activations(
+    tensor: Tensor,
+    batch_size: int,
+    sequence_length: int,
+) -> Tensor:
+    """
+    Extract the activation rows that represent each prompt.
+
+    Most projections receive 3D tensors of shape (prompt, position, feature) and
+    contribute their final position. Some MoE projections (e.g.
+    shared_expert.down_proj in Qwen3.5/3.6 MoE) receive a flattened 2D copy of the
+    token grid, of shape (prompt * position, feature), which is unflattened first.
+
+    Routed experts are different again: the block gathers the tokens routed to one
+    expert before calling it, so the leading dimension is that expert's token count
+    and has no per-prompt structure. Those rows are all kept as they are.
+    """
+    if tensor.dim() == 3:
+        return tensor[:, -1, :]
+    if tensor.dim() == 2:
+        expected_tokens = batch_size * sequence_length
+        if tensor.shape[0] == expected_tokens:
+            # A flattened copy of the full token grid (e.g. a shared-expert
+            # projection): recover the grid and take the final token per prompt.
+            return tensor.unflatten(0, (batch_size, sequence_length))[:, -1, :]
+        # A MoE block gathers only the tokens routed to a given expert before
+        # calling it, so the leading dimension is that expert's token count and
+        # carries no per-prompt structure. Keep every routed row - they are all
+        # genuine samples of the module, and input/output stay row-aligned.
+        return tensor
+    raise ValueError(
+        f"Expected 2D or 3D module activation tensor, got {tensor.dim()}D "
+        f"tensor with shape {tuple(tensor.shape)}"
+    )
+
+
 # Some chat templates (e.g. gpt-oss) insert the current date into the prompt,
 # which makes the residuals, and therefore the modified model, depend on the day
 # Heretic is run. Rendering templates with a fixed date keeps results reproducible.
+def unwrap_peft_target(module: Module) -> Module:
+    """
+    Return the module PEFT can actually wrap.
+
+    PEFT only accepts leaf types such as `nn.Linear`, but a few architectures wrap
+    the projection that writes into the residual stream in a small module. Inkling
+    is one: `self_attn.o_proj` is an `Inkling2LoopGatedOutputProjection` that
+    multiplies the attention output by a sigmoid gate before projecting it, so the
+    wrapper has a two-argument forward and PEFT rejects it outright.
+
+    The residual write happens at the inner projection, which is both the module
+    PEFT can wrap and the correct ablation target. The gate is multiplicative, not
+    a projection into the residual stream, so it is deliberately left untouched.
+
+    Anything without a recognised inner projection is returned unchanged, so
+    architectures that are already fine keep their existing behaviour.
+    """
+    # After apply_lora the inner projection is peft's Linear, not torch's, so
+    # both must be accepted here or the wrapper survives to trial time and the
+    # modifiers hit it without `base_layer` (reproduced on tiny-random/inkling2-loop).
+    if isinstance(module, Module) and not isinstance(module, (Linear, PeftLinear)):
+        inner = getattr(module, "linear", None)
+        # PEFT 0.21 no longer subclasses torch.nn.Linear; a wrapped inner projection
+        # is recognized by its base_layer, not by class.
+        if isinstance(inner, (Linear, PeftLinear)) or (
+            isinstance(inner, Module) and hasattr(inner, "base_layer")
+        ):
+            return inner
+    return module
+
+
+def sanitize_merged_config(merged_model: PreTrainedModel, source_model_path: str) -> None:
+    """Clean up the merged model's config after a merge_and_unload().
+
+    The merged weights are dense: any quantization in the source checkpoint
+    (e.g. NVFP4) was materialized during the merge, so a quantization_config
+    inherited from the source would misdescribe the export and confuse loaders
+    that re-read the saved config. Also restores model_max_length when the
+    merge flattened a nested text_config and dropped it.
+    """
+    config = merged_model.config
+    # transformers 5.24's PreTrainedConfig.__getattribute__ raises for absent
+    # attrs even through getattr(), so probe __dict__ directly.
+    if config.__dict__.get("quantization_config") is not None:
+        config.quantization_config = None
+
+    source_config = AutoConfig.from_pretrained(source_model_path, trust_remote_code=True)
+    text_config = getattr(source_config, "text_config", None)
+    holder = text_config if text_config is not None else source_config
+    source_max_length = getattr(holder, "model_max_length", None)
+    if source_max_length and not config.__dict__.get("model_max_length"):
+        config.model_max_length = source_max_length
+
+
 def strftime_fixed_date(format: str) -> str:
-    return datetime(2026, 1, 1, tzinfo=timezone.utc).strftime(format)
+    return datetime(2026, 1, 1, tzinfo=UTC).strftime(format)
+
+
+def _resolve_checkpoint_path(source_model_path: str) -> str:
+    """Resolve a checkpoint reference to a local directory.
+
+    `restore_unloaded_tensors` reads the source checkpoint's index directly, so
+    its argument must be a filesystem path. A Hugging Face repo id (e.g. what
+    `settings.model` holds) is resolved against the local hub cache without
+    network access; the cache is authoritative because the model was already
+    downloaded to run the study.
+    """
+
+    if os.path.isdir(source_model_path):
+        return source_model_path
+    from huggingface_hub import snapshot_download
+
+    try:
+        return snapshot_download(source_model_path, local_files_only=True)
+    except Exception:
+        return snapshot_download(source_model_path)
+
+
+def restore_unloaded_tensors(source_model_path: str, save_directory: str) -> list[str]:
+    """Copy checkpoint tensors that the loaded model dropped back into an export.
+
+    Some architectures keep auxiliary weights that ``from_pretrained`` deliberately
+    does not load (e.g. Qwen4's MTP head, excluded via the class's
+    ``_keys_to_ignore_on_load_unexpected``). A merged export therefore lacks them,
+    and downstream consumers of the artifact (e.g. EXL3 conversion) need them back.
+    The tensors are untouched by the modification, so copying them from the source
+    checkpoint is provably byte-identical restoration.
+
+    Appends the missing tensors as a new shard and updates the export's index.
+    Returns the restored key names. Idempotent: an export already carrying every
+    source key is left untouched.
+    """
+
+    source_model_path = _resolve_checkpoint_path(source_model_path)
+    source_index_path = os.path.join(source_model_path, "model.safetensors.index.json")
+    if not os.path.isfile(source_index_path):
+        raise ValueError(
+            f"Source checkpoint has no model.safetensors.index.json: {source_model_path}"
+        )
+    with open(source_index_path, encoding="utf-8") as file:
+        source_index = json.load(file)
+    source_weight_map: dict[str, str] = source_index["weight_map"]
+
+    export_index_path = os.path.join(save_directory, "model.safetensors.index.json")
+    if not os.path.isfile(export_index_path):
+        raise ValueError(
+            f"Export has no model.safetensors.index.json: {save_directory}"
+        )
+    with open(export_index_path, encoding="utf-8") as file:
+        export_index = json.load(file)
+    export_weight_map: dict[str, str] = export_index["weight_map"]
+
+    missing = sorted(set(source_weight_map) - set(export_weight_map))
+    if not missing:
+        return []
+
+    shards: dict[str, dict[str, Tensor]] = {}
+    restored: dict[str, Tensor] = {}
+    for key in missing:
+        shard_name = source_weight_map[key]
+        if shard_name not in shards:
+            shards[shard_name] = load_file(
+                os.path.join(source_model_path, shard_name)
+            )
+        restored[key] = shards[shard_name][key]
+
+    export_shard_count = len(
+        {filename for filename in export_weight_map.values()}
+    )
+    restored_shard_name = (
+        f"model-{export_shard_count + 1:05d}-of-{export_shard_count + 1:05d}.safetensors"
+    )
+    save_file(
+        restored,
+        os.path.join(save_directory, restored_shard_name),
+        metadata={"format": "pt"},
+    )
+
+    for key in missing:
+        export_weight_map[key] = restored_shard_name
+    total_size = export_index.get("metadata", {}).get("total_size")
+    if total_size is not None:
+        total_size += sum(tensor.numel() * tensor.element_size() for tensor in restored.values())
+        export_index["metadata"]["total_size"] = total_size
+
+    with open(export_index_path, "w", encoding="utf-8") as file:
+        json.dump(export_index, file, indent=2, sort_keys=True)
+        file.write("\n")
+
+    return missing
 
 
 def chat_template_supports_system_role(tokenizer: PreTrainedTokenizerBase) -> bool:
@@ -158,6 +349,9 @@ class Model:
             PreTrainedTokenizerBase,
             AutoTokenizer.from_pretrained(
                 settings.model,
+                # Qwen4-style repos ship only a custom (remote-code) tokenizer
+                # class; trust_remote_code permits, never forces, its use.
+                trust_remote_code=True,
                 **self.revision_kwargs,
             ),
         )
@@ -167,6 +361,7 @@ class Model:
         if get_model_class(settings.model) == AutoModelForImageTextToText:
             self.processor = AutoProcessor.from_pretrained(
                 settings.model,
+                trust_remote_code=True,
                 **self.revision_kwargs,
             )
 
@@ -204,6 +399,8 @@ class Model:
                 # (some models like gpt-oss have issues with explicit None).
                 if quantization_config is not None:
                     extra_kwargs["quantization_config"] = quantization_config
+                if settings.offload_folder is not None:
+                    extra_kwargs["offload_folder"] = settings.offload_folder
 
                 self.model = get_model_class(settings.model).from_pretrained(
                     settings.model,
@@ -259,6 +456,10 @@ class Model:
 
         if self.model is None:
             raise Exception("Failed to load model with all configured dtypes.")
+
+        # Models that pack their MoE experts into fused 3-D parameters need
+        # per-expert shims before anything discovers modifiable modules.
+        install_fused_expert_shims(self.model)
 
         check_model_resident(self.model)
 
@@ -353,6 +554,13 @@ class Model:
         # Guard against calling this method at the wrong time.
         assert isinstance(self.model, PeftModel)
 
+        def _sanitize(merged: PreTrainedModel) -> PreTrainedModel:
+            # The merged weights are dense and the saved config must describe
+            # them: drop the source checkpoint's stale quantization_config and
+            # restore model_max_length if the merge's config flatten dropped it.
+            sanitize_merged_config(merged, self.settings.model)
+            return merged
+
         # Check if we need special handling for quantized models
         if self.settings.quantization == QuantizationMethod.BNB_4BIT:
             # Quantized models need special handling - we must reload the base model
@@ -388,15 +596,20 @@ class Model:
             # Merge and unload
             print("* Merging LoRA adapters into base model...")
             merged_model = peft_model.merge_and_unload()
-            return merged_model
+            # The merge wrote through the aliased shim weights into the fused
+            # parameters, so the shims can go: this restores the original forward
+            # and leaves the exported state_dict with the checkpoint's own keys.
+            remove_fused_expert_shims(merged_model)
+            return _sanitize(merged_model)
         else:
             # Non-quantized model - can merge directly
             print("* Merging LoRA adapters into base model...")
             merged_model = self.model.merge_and_unload()
+            remove_fused_expert_shims(merged_model)
             # merge_and_unload() modifies self.model in-place, destroying LoRA adapters.
             # Mark for full reload if user switches trials later.
             self.needs_reload = True
-            return merged_model
+            return _sanitize(merged_model)
 
     def reset_model(self) -> bool:
         """
@@ -427,6 +640,22 @@ class Model:
         self.model = None
         empty_cache()
 
+        # Evict the outgoing checkpoint's page cache: on unified-memory hosts
+        # it can hold tens of GiB and starve the driver's allocations during
+        # the incoming load (kernel OOM). The files are re-readable from disk.
+        # The revision is pinned so the cache resolver cannot pick a different
+        # (possibly near-empty) local snapshot and evict almost nothing.
+        if current_model is not None:
+            freed = drop_model_page_cache(
+                current_model,
+                revision=self.settings.model_commit,
+            )
+            if freed:
+                trim_malloc()
+                print(
+                    f"* Evicted {freed / 2**30:.1f} GiB of checkpoint page cache"
+                )
+
         quantization_config = self._get_quantization_config(
             str(self.dtype).split(".")[-1]
         )
@@ -435,6 +664,8 @@ class Model:
         extra_kwargs = {}
         if quantization_config is not None:
             extra_kwargs["quantization_config"] = quantization_config
+        if self.settings.offload_folder is not None:
+            extra_kwargs["offload_folder"] = self.settings.offload_folder
 
         self.model = get_model_class(self.settings.model).from_pretrained(
             self.settings.model,
@@ -447,6 +678,10 @@ class Model:
             **self.revision_kwargs,
             **extra_kwargs,
         )
+
+        # Models that pack their MoE experts into fused 3-D parameters need
+        # per-expert shims before anything discovers modifiable modules.
+        install_fused_expert_shims(self.model)
 
         check_model_resident(self.model)
 
@@ -476,6 +711,9 @@ class Model:
         def try_add(component: str, module: Any):
             # Only add if it's a proper nn.Module (PEFT can wrap these with LoRA)
             if isinstance(module, Module):
+                # Wrapped projections (e.g. Inkling's gated output projection) are
+                # not wrappable themselves; their inner projection is.
+                module = unwrap_peft_target(module)
                 if component not in modules:
                     modules[component] = []
                 modules[component].append(module)
@@ -544,6 +782,14 @@ class Model:
             for expert in layer.moe.experts:  # ty:ignore[not-iterable, unresolved-attribute]
                 try_add("mlp.down_proj", expert.output_linear)  # ty: ignore[unresolved-attribute]
 
+        # Fused-expert MoE blocks (e.g. Inkling2Loop), where the experts are 3-D
+        # parameters rather than modules and `mlp.down_proj` does not exist at all.
+        # See fused_experts.py for why these are invisible without shims.
+        with suppress(Exception):
+            for container in (layer.mlp, layer.mlp.experts):  # ty: ignore[unresolved-attribute]
+                for shim in getattr(container, "expert_shims", []):
+                    try_add("mlp.down_proj", shim.down_proj)
+
         # We need at least one module across all components.
         total_modules = sum(len(mods) for mods in modules.values())
         assert total_modules > 0, "No modifiable modules found in layer"
@@ -588,11 +834,7 @@ class Model:
             result.append({"role": "user", "content": "\n\n".join(pending)})
         return result
 
-    def generate(
-        self,
-        prompts: list[Prompt],
-        **kwargs: Any,
-    ) -> tuple[BatchEncoding, GenerateDecoderOnlyOutput | LongTensor]:
+    def _tokenize_prompts(self, prompts: list[Prompt]) -> BatchEncoding:
         chats = [
             self._apply_system_role(
                 [
@@ -623,22 +865,34 @@ class Model:
                 prompt + self.settings.response_prefix for prompt in chat_prompts
             ]
 
-        inputs = self.tokenizer(
+        return self.tokenizer(
             chat_prompts,
             return_tensors="pt",
             padding=True,
             return_token_type_ids=False,
         ).to(self.model.device)
 
+    def _generate_inputs(
+        self,
+        inputs: BatchEncoding,
+        **kwargs: Any,
+    ) -> GenerateDecoderOnlyOutput | LongTensor:
         # FIXME: The type checker has been disabled here because of the extremely complex
         #        interplay between different generate() signatures and dynamic delegation.
-        outputs = self.model.generate(
+        return self.model.generate(
             **inputs,
             **kwargs,
             pad_token_id=self.tokenizer.pad_token_id,
             do_sample=False,  # Use greedy decoding to ensure deterministic outputs.
         )  # ty:ignore[call-non-callable]
 
+    def generate(
+        self,
+        prompts: list[Prompt],
+        **kwargs: Any,
+    ) -> tuple[BatchEncoding, GenerateDecoderOnlyOutput | LongTensor]:
+        inputs = self._tokenize_prompts(prompts)
+        outputs = self._generate_inputs(inputs, **kwargs)
         return inputs, outputs
 
     def get_responses(
@@ -809,6 +1063,10 @@ class Model:
         # tensors of shape (prompt, component).
         module_io: ModuleIO = []
 
+        inputs = self._tokenize_prompts(prompts)
+        input_ids = cast(Tensor, inputs["input_ids"])
+        batch_size, sequence_length = input_ids.shape[0], input_ids.shape[1]
+
         def get_hook(
             layer_index: int,
             component: str,
@@ -819,26 +1077,43 @@ class Model:
                 inputs: tuple[Tensor, ...],
                 outputs: Tensor,
             ) -> None:
-                if len(module_io) == layer_index:
-                    # First invocation of the hook for this layer.
+                # Looped architectures re-run a block of layers several times per
+                # forward pass (e.g. Inkling2Loop: loop_config core_start/core_end
+                # re-executed num_passes times), so the same layer - and therefore
+                # this hook - fires more than once. Layers still run in order on the
+                # first pass, so append on first sight and overwrite afterwards:
+                # the capture is deliberately last-pass-wins. The modification
+                # applies to the weights on every pass, and the last pass is the one
+                # whose output feeds the rest of the network.
+                if len(module_io) <= layer_index:
                     module_io.append({})
-
-                # Layers are invoked in order during inference,
-                # so this should always hold.
-                assert len(module_io) == layer_index + 1
 
                 if component not in module_io[layer_index]:
                     module_io[layer_index][component] = {}
 
-                # Each module should be invoked at most once per inference step.
-                assert module_index not in module_io[layer_index][component]
+                # No "invoked at most once" assertion: re-runs overwrite below.
 
                 # inputs[0] and outputs have shape (prompt, position, component),
-                # so this extracts the input/output at the end of each prompt.
-                # Move to CPU to decouple from device assignments, which can
+                # or (prompt * position, component) for MoE projections that flatten
+                # the token grid. Extract the input/output at the end of each prompt
+                # and move to CPU to decouple from device assignments, which can
                 # change between model reloads in multi-GPU configurations.
-                input = inputs[0][:, -1, :].detach().clone().cpu()
-                output = outputs[:, -1, :].detach().clone().cpu()
+                input = (
+                    _select_final_token_activations(
+                        inputs[0], batch_size, sequence_length
+                    )
+                    .detach()
+                    .clone()
+                    .cpu()
+                )
+                output = (
+                    _select_final_token_activations(
+                        outputs, batch_size, sequence_length
+                    )
+                    .detach()
+                    .clone()
+                    .cpu()
+                )
 
                 # The modules associated with a component (e.g. expert MLPs)
                 # are not necessarily invoked in order, nor are all of them
@@ -859,14 +1134,15 @@ class Model:
                         )
                     )
 
-        self.generate(
-            prompts,
-            max_new_tokens=1,
-            use_cache=False,
-        )
-
-        for hook_handle in hook_handles:
-            hook_handle.remove()
+        try:
+            self._generate_inputs(
+                inputs,
+                max_new_tokens=1,
+                use_cache=False,
+            )
+        finally:
+            for hook_handle in hook_handles:
+                hook_handle.remove()
 
         return module_io
 

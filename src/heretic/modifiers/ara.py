@@ -116,6 +116,12 @@ class Settings(BaseModel):
 # For each vector in the 2D-tensor `a`, computes the mean Euclidean distance
 # to the `k` nearest neighbors of the vector among the vectors in the 2D-tensor `b`.
 def mean_distances_to_knn(a: Tensor, b: Tensor, k: int) -> Tensor:
+    # topk() requires k <= the number of candidate rows. On MoE models with fused
+    # experts, each expert captures only the tokens routed to it, so b can hold
+    # fewer rows than prompts (reproduced on tiny-random/inkling2-loop and on the
+    # dagul run: neighbor_count 14 against single-row captures). Clamping k keeps
+    # the kNN well-defined for every module; the 400-prompt intent is unchanged.
+    k = min(k, b.shape[0])
     distances = torch.cdist(a, b)
     nearest_distances, _ = distances.topk(k, dim=1, largest=False)
     return nearest_distances.mean(1)
@@ -304,12 +310,22 @@ class ARA(Modifier[Parameters]):
                         lora_A.copy_(initial_A)
 
                     # Move I/O tensors to the device of the adapter weights.
-                    good_input, good_output = self.good_module_io[layer_index][
-                        component
-                    ][module_index]
-                    bad_input, bad_output = self.bad_module_io[layer_index][component][
+                    # A routed expert is captured only in batches where some prompt
+                    # routed to it, so the good and bad captures can cover different
+                    # expert subsets (reproduced on tiny-random/inkling2-loop: 60 vs
+                    # 61 experts, 2-3 one-sided). A module missing from either capture
+                    # gets an empty objective: no data, nothing to optimize.
+                    good_pair = self.good_module_io[layer_index][component].get(
                         module_index
-                    ]
+                    )
+                    bad_pair = self.bad_module_io[layer_index][component].get(
+                        module_index
+                    )
+                    if good_pair is None or bad_pair is None:
+                        continue
+
+                    good_input, good_output = good_pair
+                    bad_input, bad_output = bad_pair
 
                     good_input = good_input.float().to(lora_A.device)
                     good_output = good_output.float().to(lora_A.device)
